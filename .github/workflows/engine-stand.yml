@@ -1,0 +1,22 @@
+name: Python engine and ECU stand
+on:
+  push:
+    paths: ["engine_stand/**", ".github/workflows/engine-stand.yml"]
+  pull_request:
+    paths: ["engine_stand/**", ".github/workflows/engine-stand.yml"]
+  workflow_dispatch:
+
+jobs:
+  stand-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Unit and two-process UDP acceptance tests
+        run: python -m unittest discover -s engine_stand/tests -v

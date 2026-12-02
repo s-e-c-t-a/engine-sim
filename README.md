@@ -6,6 +6,10 @@
 To get the newest releases of the game, [click here](https://github.com/Engine-Simulator/engine-sim-community-edition).
 ---
 
+## Стенд двигателя и ЭБУ (Python, v0.1)
+
+Отдельный программный стенд в этом репозитории: `python3 -m engine_stand demo` запускает модель двигателя и ЭБУ в двух процессах по UDP. CMake и плата не нужны. [Запуск, сценарии и тестовый профиль](engine_stand/README.md) · [План развития](docs/ECU_ENGINE_STAND_PLAN_RU.md).
+
 ## What is this?
 
 This is a real-time internal combustion engine simulation **designed specifically to produce engine audio and simulate engine response characteristics.** It is NOT a scientific tool and cannot be expected to provide accurate figures for the purposes of engineering or engine tuning.

@@ -1,0 +1,141 @@
+"""Run with: python3 -m engine_stand demo [--trace trace.csv]."""
+import argparse
+from contextlib import contextmanager, nullcontext
+import json
+import math
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+from . import wire
+from .run import Experiment, Scenario, advance
+
+
+@contextmanager
+def start_ecu(drop_reply: int | None):
+    cmd = [sys.executable, "-m", "engine_stand", "ecu", "--port", "0"]
+    if drop_reply is not None:
+        cmd += ["--drop-reply", str(drop_reply)]
+    # Ctrl+C at the engine debugger must not kill the ECU while paused.
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, start_new_session=os.name == "posix",
+                          creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)) as proc:
+        try:
+            assert proc.stdout is not None
+            greeting = proc.stdout.readline().split()
+            if len(greeting) != 2 or greeting[0] != "READY":
+                raise RuntimeError("could not start local ECU")
+            yield int(greeting[1])
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def debugger(run: Experiment, speed: float) -> None:
+    print("Paused. s [N] = step(s), run = continue (Ctrl+C to pause), speed PERCENT, q = quit",
+          file=sys.stderr)
+    while run.remaining:
+        print(f"t={run.engine.time_us} us rpm={run.engine.rpm:.1f} CKP_sync={int(run.status.synced)}",
+              file=sys.stderr)
+        try:
+            print("stand> ", end="", file=sys.stderr, flush=True)
+            words = input().split()
+        except (KeyboardInterrupt, EOFError):
+            break
+        if not words:
+            continue
+        if words == ["q"]:
+            break
+        try:
+            if words[0] == "speed" and len(words) == 2:
+                new_speed = float(words[1])
+                if not math.isfinite(new_speed) or new_speed < 0:
+                    raise ValueError("invalid speed")
+                speed = new_speed
+                continue
+            if words == ["run"]:
+                steps = run.remaining
+            elif words[0] == "s" and len(words) <= 2:
+                steps = int(words[1]) if len(words) == 2 else 1
+                if steps < 1:
+                    raise ValueError("step count must be positive")
+            else:
+                raise ValueError("expected s [N], run, speed PERCENT or q")
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            continue
+        # Observe pause between complete UDP transactions, not halfway through one.
+        paused = False
+
+        def pause(signum, frame):
+            nonlocal paused
+            paused = True
+
+        old = signal.signal(signal.SIGINT, pause)
+        try:
+            advance(run, steps, speed, lambda: paused)
+        finally:
+            signal.signal(signal.SIGINT, old)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="v0.1 software-only I4 engine / ECU stand")
+    subs = parser.add_subparsers(dest="mode", required=True)
+    ecu = subs.add_parser("ecu", help="serve one ECU session on loopback")
+    ecu.add_argument("--port", type=int, default=wire.DEFAULT_PORT)
+    start = subs.add_parser("demo", help="run engine + new ECU subprocess")
+    engine = subs.add_parser("engine", help="run engine against a separately started ECU")
+    engine.add_argument("--port", type=int, default=wire.DEFAULT_PORT)
+    for sub in (ecu, start):
+        sub.add_argument("--drop-reply", type=int, metavar="SEQ", help="lose one reply to test retries")
+    for sub in (start, engine):
+        sub.add_argument("--trace", type=Path, help="write deterministic CSV (overwrites file)")
+        sub.add_argument("--speed", type=float, default=0, help="virtual speed in percent, 0 = unpaced")
+        sub.add_argument("--interactive", action="store_true", help="start paused, enable stepping")
+        sub.add_argument("--duration-ms", type=int, default=5000)
+        sub.add_argument("--starter-ms", type=int, default=1500, help="time to disconnect starter")
+        sub.add_argument("--fuel-cut-ms", type=int, default=3000, help="time to disconnect injectors")
+        sub.add_argument("--phase-deg", type=float, default=0, help="initial angle, engine only")
+        sub.add_argument("--load-step-nm", type=float, default=4.0, help="extra load from 2100 to 2700 ms")
+    args = parser.parse_args(argv)
+    if args.mode != "demo":
+        min_port = 0 if args.mode == "ecu" else 1  # 0 = OS-assigned listen port
+        if not min_port <= args.port <= 65535:
+            parser.error("invalid UDP port")
+    if getattr(args, "drop_reply", None) is not None and args.drop_reply < 0:
+        parser.error("sequence must be nonnegative")
+    if args.mode == "ecu":
+        wire.serve(args.port, args.drop_reply)
+        return 0
+
+    if not math.isfinite(args.speed) or args.speed < 0:
+        parser.error("speed must be finite and nonnegative")
+    scenario = Scenario(args.duration_ms, args.starter_ms, args.fuel_cut_ms, args.phase_deg, args.load_step_nm)
+    service = start_ecu(args.drop_reply) if args.mode == "demo" else nullcontext(args.port)
+    with service as port, wire.Link(port) as link:
+        with (args.trace.open("w", encoding="utf-8", newline="") if args.trace else nullcontext()) as trace:
+            run = Experiment(scenario, link.step, trace)
+            wall = time.monotonic()
+            if args.interactive:
+                debugger(run, args.speed)
+            else:
+                advance(run, run.remaining, args.speed)
+            elapsed = time.monotonic() - wall
+            print(json.dumps(run.summary()))
+            print(f"wall={elapsed:.3f}s effective={run.engine.time_us / 1e4 / max(elapsed, 1e-9):.1f}% "
+                  f"UDP retries={link.retries}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError) as err:
+        sys.exit(f"stand: {err}")
+    except KeyboardInterrupt:
+        sys.exit(130)

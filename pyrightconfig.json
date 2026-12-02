@@ -1,0 +1,5 @@
+{
+  "include": ["engine_stand"],
+  "pythonVersion": "3.10",
+  "typeCheckingMode": "basic"
+}

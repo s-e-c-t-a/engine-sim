@@ -1,0 +1,113 @@
+"""Fast CKP decoder and independent pin timers, all in virtual microseconds."""
+from .profile import MISSING, Outputs, PAIRS, PITCH, PRESENT, SLOTS, STEP_US
+from .strategy import Setpoints, Status
+
+
+class Decoder:
+    def __init__(self):
+        self.level: bool | None = None
+        self._lose_reference()
+
+    def _lose_reference(self):
+        self.last_rise: int | None = None
+        self.period = 0.0
+        self.slot: int | None = None
+        self.synced = False
+        self.normal_count = 0
+
+    def observe(self, t: int, level: bool) -> int | None:
+        """Return a tooth number ONLY on a locked rising edge."""
+        if self.last_rise is not None:
+            timeout = min(150_000, 4.5 * self.period + STEP_US) if self.period else 150_000
+            if t - self.last_rise > timeout:
+                self._lose_reference()
+        rising = self.level is False and level
+        self.level = level
+        if not rising:
+            return None
+
+        last, self.last_rise = self.last_rise, t
+        if last is None:
+            return None
+        dt = t - last
+        ratio = dt / self.period if self.period else 0
+        if 0.55 < ratio < 1.55:
+            self.period += 0.4 * (dt - self.period)
+            self.normal_count += 1
+            if self.slot == PRESENT - 1:          # expected gap did not arrive
+                self.slot, self.synced = None, False
+            elif self.slot is not None:
+                self.slot += 1
+        elif self.normal_count >= 4 and 2.3 < ratio < 3.8:
+            # First plausible gap is a candidate. Lock only after one whole
+            # correctly counted revolution; don't infer 720° cycle phase.
+            self.synced = self.slot == PRESENT - 1
+            self.slot = 0
+            self.period = dt / (MISSING + 1)
+            self.normal_count = 0
+        else:
+            self.slot, self.synced = None, False
+            self.normal_count = 0
+            self.period = dt
+        return self.slot if self.synced else None
+
+    def status(self, t: int) -> Status:
+        if not self.synced or self.last_rise is None or self.slot is None:
+            return Status(False, 0, 0)
+        limit = MISSING + 1 if self.slot == PRESENT - 1 else 1
+        fraction = min((t - self.last_rise) / self.period, limit)
+        return Status(True, round(60e6 / (SLOTS * self.period)),
+                      int(10 * PITCH * (self.slot + fraction)) % 3600)
+
+
+class PinTimer:
+    """A pulse is latched at arm time; a new map cannot stretch it."""
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.begin = self.end = 0
+
+    def arm(self, now: int, begin: int, end: int, expires: int):
+        # Quantize to the same boundaries on which the plant samples the pins.
+        begin = ((max(now, begin) + STEP_US - 1) // STEP_US) * STEP_US
+        if self.end <= now and begin < expires and begin < end:
+            self.begin, self.end = begin, end
+
+    def level(self, now: int) -> bool:
+        return self.begin <= now < self.end
+
+
+class Reflex:
+    MAX_DWELL_US = 4000
+    MAX_INJECT_US = 4000
+
+    def __init__(self):
+        self.decoder = Decoder()
+        self.coils = [PinTimer() for _ in PAIRS]
+        self.injectors = [PinTimer() for _ in PAIRS]
+
+    def drive(self, t: int, tooth: int | None, cmd: Setpoints | None) -> Outputs:
+        coils = injectors = 0
+        for (tdc, mask), coil, injector in zip(PAIRS, self.coils, self.injectors):
+            if not self.decoder.synced:
+                coil.clear()
+                injector.clear()
+                continue
+            if tooth is not None and cmd is not None and t < cmd.valid_until_us:
+                before_tdc = (tdc - tooth * PITCH) % 360
+                if before_tdc == 42:
+                    # Predict spark from a measured tooth BEFORE TDC, not from
+                    # the true plant angle. No firmware callback at either edge.
+                    delay = (before_tdc - cmd.advance_deg) * self.decoder.period / PITCH
+                    fire = t + round(delay)
+                    dwell = min(cmd.dwell_us, self.MAX_DWELL_US)
+                    coil.arm(t, fire - dwell, fire, cmd.valid_until_us)
+                elif before_tdc == 90:
+                    width = min(cmd.injector_us, self.MAX_INJECT_US)
+                    injector.arm(t, t, t + width, cmd.valid_until_us)
+            if coil.level(t):
+                coils |= mask
+            if injector.level(t):
+                injectors |= mask
+        return Outputs(coils, injectors)
