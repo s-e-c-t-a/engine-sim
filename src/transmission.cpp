@@ -3,6 +3,7 @@
 #include "../include/units.h"
 
 #include <cmath>
+#include <cstring>
 
 Transmission::Transmission() {
     m_gear = -1;

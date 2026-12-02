@@ -13,6 +13,11 @@ PRESENT = SLOTS - MISSING
 PAIRS = ((0, 0b1001), (180, 0b0110))
 
 
+def crank_level(angle_deg: float) -> bool:
+    """Conditioned digital CKP. First rising edge after the gap = pair 1/4 TDC."""
+    return ((angle_deg // PITCH) % SLOTS < PRESENT and angle_deg % PITCH < PITCH / 2)
+
+
 @dataclass(frozen=True)
 class Outputs:
     coils: int = 0

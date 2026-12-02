@@ -70,9 +70,8 @@ void GasSystem::changeMix(const Mix &mix) {
 }
 
 void GasSystem::injectFuel(double n) {
-    const double n_fuel = this->n_fuel() + n;
-    const double p_fuel = n_fuel / this->n();
-    m_state.mix.p_fuel = p_fuel;
+    gainN(n, kineticEnergyPerMol(units::celcius(25.0), degreesOfFreedom()),
+        Mix{1.0, 0.0, 0.0});
 }
 
 void GasSystem::changeTemperature(double dT, double n) {

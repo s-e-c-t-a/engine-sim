@@ -1,8 +1,7 @@
 import unittest
 
 from engine_stand.ecu import Controller
-from engine_stand.plant import crank_level
-from engine_stand.profile import STEP_US
+from engine_stand.profile import STEP_US, crank_level
 from engine_stand.reflex import Reflex
 from engine_stand.strategy import Setpoints, UPDATE_US
 

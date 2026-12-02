@@ -1,0 +1,272 @@
+#include "stand.h"
+
+#include "direct_throttle_linkage.h"
+#include "piston_engine_simulator.h"
+#include "standard_valvetrain.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+
+namespace {
+constexpr int cylinders = 4;
+constexpr std::array<double, cylinders> compressionTdc{0.0, 540.0, 180.0, 360.0};
+constexpr int minDwellUs = 500;
+constexpr int maxDwellUs = 5000;
+constexpr double injectorKgPerSecond = 3.2 * units::g / units::sec;
+constexpr double stepSeconds = STAND_STEP_US * 1.0e-6;
+constexpr GasSystem::Mix freshAir{0, 0.79, 0.21};
+
+double phase(Engine &engine) {
+    return engine.getOutputCrankshaft()->getCycleAngle() / units::deg;
+}
+} // namespace
+
+// Synthetic I4 for MTR1 profile 1: representative geometry, not a 21126
+// calibration and not loaded from a local .mr script.
+struct EngineStand {
+    Engine engine;
+    Vehicle vehicle;
+    Transmission transmission;
+    PistonEngineSimulator simulation;
+    Function lobe, valveFlow, turbulence, flameSpeed;
+    Camshaft intakeCam, exhaustCam;
+    StandardValvetrain valvetrain;
+    std::array<int, cylinders> dwellUs{};
+    bool initialized = false;
+
+    ~EngineStand() {
+        simulation.releaseSimulation();
+        if (initialized) engine.destroy();
+        intakeCam.destroy();
+        exhaustCam.destroy();
+        lobe.destroy();
+        valveFlow.destroy();
+        turbulence.destroy();
+        flameSpeed.destroy();
+    }
+
+    void initialize(double initialPhase) {
+        Engine::Parameters p{};
+        p.name = "test-i4-60-2 (engine-sim)";
+        p.cylinderBanks = p.crankshaftCount = p.exhaustSystemCount = p.intakeCount = 1;
+        p.cylinderCount = cylinders;
+        p.starterTorque = 60.0 * units::Nm;
+        p.starterSpeed = units::rpm(350);
+        p.initialSimulationFrequency = 1.0e6 / STAND_STEP_US;
+        auto throttle = std::make_unique<DirectThrottleLinkage>();
+        throttle->initialize({1.0});
+        p.throttle = throttle.get();
+        engine.initialize(p);
+        throttle.release(); // Engine owns the throttle.
+        initialized = true;
+        engine.setSpeedControl(0.018);
+
+        Crankshaft *shaft = engine.getOutputCrankshaft();
+        Crankshaft::Parameters crank{};
+        crank.mass = 12.0;
+        crank.flywheelMass = 8.0;
+        crank.momentOfInertia = 0.23;
+        crank.crankThrow = 37.8 * units::mm;
+        crank.tdc = 90 * units::deg;
+        crank.frictionTorque = 5 * units::Nm;
+        crank.rodJournals = cylinders;
+        shaft->initialize(crank);
+
+        auto *bank = engine.getCylinderBank(0);
+        CylinderBank::Parameters bankParams{};
+        bankParams.crankshaft = shaft;
+        bankParams.bore = 82 * units::mm;
+        bankParams.deckHeight = 198 * units::mm;
+        bankParams.cylinderCount = cylinders;
+        bank->initialize(bankParams);
+
+        auto *intake = engine.getIntake(0);
+        Intake::Parameters inlet{};
+        inlet.volume = 1.5 * units::L;
+        inlet.CrossSectionArea = 35 * units::cm2;
+        inlet.InputFlowK = GasSystem::k_carb(100);
+        inlet.RunnerFlowRate = GasSystem::k_carb(150);
+        inlet.IdleThrottlePlatePosition = 0.995;
+        intake->initialize(inlet);
+        intake->m_system.changeMix(freshAir);
+
+        auto *exhaust = engine.getExhaustSystem(0);
+        ExhaustSystem::Parameters outlet{};
+        outlet.length = 1.0 * units::m;
+        outlet.collectorCrossSectionArea = 50 * units::cm2;
+        outlet.outletFlowRate = GasSystem::k_carb(700);
+        outlet.primaryTubeLength = 0.35 * units::m;
+        outlet.primaryFlowRate = GasSystem::k_carb(150);
+        outlet.velocityDecay = 0.9;
+        outlet.audioVolume = 1.0;
+        exhaust->initialize(outlet);
+
+        constexpr int halfLobe = 53; // in camshaft degrees
+        constexpr double lift = 9 * units::mm;
+        lobe.initialize(2 * halfLobe + 1, units::deg);
+        for (int d = -halfLobe; d <= halfLobe; ++d) {
+            lobe.addSample(d * units::deg, lift * (1 + std::cos(constants::pi * d / halfLobe)) * 0.5);
+        }
+        valveFlow.initialize(2, lift);
+        valveFlow.addSample(0, 0);
+        valveFlow.addSample(lift, GasSystem::k_28inH2O(160));
+        Camshaft::Parameters cam{};
+        cam.lobes = cylinders;
+        cam.crankshaft = shaft;
+        cam.lobeProfile = &lobe;
+        intakeCam.initialize(cam);
+        exhaustCam.initialize(cam);
+        valvetrain.initialize({&intakeCam, &exhaustCam});
+
+        auto *head = engine.getHead(0);
+        CylinderHead::Parameters h{};
+        h.Bank = bank;
+        h.IntakePortFlow = h.ExhaustPortFlow = &valveFlow;
+        h.Valvetrain = &valvetrain;
+        h.CombustionChamberVolume = 40 * units::cc;
+        h.IntakeRunnerVolume = 70 * units::cc;
+        h.ExhaustRunnerVolume = 60 * units::cc;
+        h.IntakeRunnerCrossSectionArea = 8 * units::cm2;
+        h.ExhaustRunnerCrossSectionArea = 8 * units::cm2;
+        head->initialize(h);
+        head->setAllIntakes(intake);
+        head->setAllExhaustSystems(exhaust);
+        head->setAllHeaderPrimaryLengths(0.20 * units::m);
+
+        turbulence.initialize(2, 30);
+        turbulence.addSample(0, 0);
+        turbulence.addSample(30, 15);
+        flameSpeed.initialize(10, 5);
+        flameSpeed.addSample(0, 3);
+        for (int x = 5; x <= 45; x += 5) flameSpeed.addSample(x, 1.5 * x);
+        Fuel::Parameters fuel{};
+        fuel.molecularMass = 114.23 * units::g;
+        fuel.burningEfficiencyRandomness = 0;
+        fuel.turbulenceToFlameSpeedRatio = &flameSpeed;
+        engine.getFuel()->initialize(fuel);
+
+        CombustionChamber::Parameters chamber{};
+        chamber.Head = head;
+        chamber.Fuel = engine.getFuel();
+        chamber.CrankcasePressure = chamber.StartingPressure = units::atm;
+        chamber.StartingTemperature = units::celcius(25.0);
+        chamber.MeanPistonSpeedToTurbulence = &turbulence;
+        for (int i = 0; i < cylinders; ++i) {
+            shaft->setRodJournalAngle(i, std::fmod(compressionTdc[i], 360.0) * units::deg);
+            intakeCam.setLobeCenterline(i, (compressionTdc[i] + 460) * units::deg);
+            exhaustCam.setLobeCenterline(i, (compressionTdc[i] + 267) * units::deg);
+            auto *piston = engine.getPiston(i);
+            auto *rod = engine.getConnectingRod(i);
+
+            ConnectingRod::Parameters r{};
+            r.crankshaft = shaft;
+            r.piston = piston;
+            r.journal = i;
+            r.length = 133.3 * units::mm;
+            r.mass = 0.414 * units::kg;
+            r.momentOfInertia = 0.0016;
+            rod->initialize(r);
+
+            Piston::Parameters pp{};
+            pp.Rod = rod;
+            pp.Bank = bank;
+            pp.CylinderIndex = i;
+            pp.BlowbyFlowCoefficient = GasSystem::k_28inH2O(0.1);
+            pp.CompressionHeight = 26.7 * units::mm;
+            pp.mass = 0.244 * units::kg;
+            piston->initialize(pp);
+            chamber.Piston = piston;
+            engine.getChamber(i)->initialize(chamber);
+            engine.getChamber(i)->m_intakeRunnerAndManifold.changeMix(freshAir);
+        }
+
+        // Neutral transmission. The requested shaft load is applied by the dyno.
+        vehicle.initialize({1000.0, 0.0, 1.0, 4.0, 0.29, 0.0});
+        simulation.setSimulationFrequency(1000000 / STAND_STEP_US);
+        simulation.setExternalCombustion(true);
+        simulation.initialize({});
+        simulation.loadSimulation(&engine, &vehicle, &transmission, shaft->getTdc() - initialPhase * units::deg);
+
+        auto params = simulation.synthesizer().getAudioParameters();
+        params.volume = 0.35f;
+        params.levelerTarget = 16000.0f;
+        params.convolution = params.inputSampleNoise = params.airNoise = 0;
+        simulation.synthesizer().setAudioParameters(params);
+    }
+};
+
+int engine_stand_abi(void) { return STAND_ABI_VERSION; }
+int engine_stand_step_us(void) { return STAND_STEP_US; }
+
+EngineStand *engine_stand_create(double initialPhase) {
+    if (!std::isfinite(initialPhase) || initialPhase < 0 || initialPhase >= 720) return nullptr;
+    try {
+        auto stand = std::make_unique<EngineStand>();
+        stand->initialize(initialPhase);
+        return stand.release();
+    }
+    catch (...) {
+        return nullptr;
+    }
+}
+
+void engine_stand_destroy(EngineStand *stand) {
+    delete stand;
+}
+
+void engine_stand_read_state(EngineStand *stand, EngineStandState *state) {
+    Engine &engine = stand->engine;
+    state->phase_degrees = phase(engine);
+    state->rpm = engine.getRpm();
+    state->manifold_kpa = engine.getManifoldPressure() / units::kPa;
+    state->fuel_mg = engine.getTotalFuelMassConsumed() / (units::g / 1000);
+    for (int i = 0; i < cylinders; ++i) {
+        state->piston_mm[i] = engine.getPiston(i)->relativeY() / units::mm;
+        state->cylinder_kpa[i] = engine.getChamber(i)->m_system.pressure() / units::kPa;
+    }
+}
+
+int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors, int starter, double loadNm) {
+    if (stand == nullptr || (coils | injectors) > 15 || (starter != 0 && starter != 1) ||
+        !std::isfinite(loadNm) || loadNm < 0) return -1;
+
+    const double before = phase(stand->engine);
+    int lit = 0;
+    for (int i = 0; i < cylinders; ++i) {
+        const int bit = 1 << i;
+        bool spark = false;
+        int &age = stand->dwellUs[i];
+        if (coils & bit) {
+            age = std::min(maxDwellUs + STAND_STEP_US, age + STAND_STEP_US);
+        }
+        else {
+            spark = age >= minDwellUs && age <= maxDwellUs;
+            age = 0;
+        }
+        const double dose = (injectors & bit)
+            ? (injectorKgPerSecond * stepSeconds) / stand->engine.getFuel()->getMolecularMass()
+            : 0.0;
+        if (stand->simulation.applyExternalCombustion(i, spark, dose)) lit |= bit;
+    }
+
+    auto &sim = stand->simulation;
+    sim.m_starterMotor.m_enabled = starter != 0;
+    sim.m_dyno.m_enabled = loadNm > 0;
+    sim.m_dyno.m_maxTorque = loadNm * units::Nm;
+    sim.startFixedFrame(1);
+    sim.simulateStep();
+    sim.endFrame();
+
+    const double after = phase(stand->engine);
+    if (!std::isfinite(after) || !std::isfinite(stand->engine.getRpm()) ||
+        std::abs(std::remainder(after - before, 720.0)) >= 3.0) {
+        return -2; // The 100 us CKP sample must not skip a half-tooth.
+    }
+    return lit;
+}
+
+int engine_stand_read_audio(EngineStand *stand, int16_t *samples, int capacity) {
+    return stand->simulation.synthesizer().renderOffline(capacity, samples);
+}

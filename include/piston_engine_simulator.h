@@ -23,10 +23,17 @@ class PistonEngineSimulator : public Simulator {
         PistonEngineSimulator();
         virtual ~PistonEngineSimulator() override;
 
-        void loadSimulation(Engine *engine, Vehicle *vehicle, Transmission *transmission);
+        void loadSimulation(Engine *engine, Vehicle *vehicle, Transmission *transmission,
+            double initialCrankAngle = 0.0);
 
         virtual double getTotalExhaustFlow() const;
-        void endFrame();
+        void endFrame() override;
+
+        // Default is legacy internal ignition and premixed intake fuel.
+        void setExternalCombustion(bool enabled);
+        // Apply at the current step boundary. Dose is moles of fuel into the runner.
+        // Returns whether the spark started a flame.
+        bool applyExternalCombustion(int cylinder, bool spark, double fuelMoles);
         virtual void destroy() override;
 
         void setFluidSimulationSteps(int steps) { m_fluidSimulationSteps = steps; }
@@ -68,6 +75,7 @@ class PistonEngineSimulator : public Simulator {
         double *m_exhaustFlowStagingBuffer;
 
         int m_fluidSimulationSteps;
+        bool m_externalCombustion = false;
 };
 
 #endif /* ATG_ENGINE_SIM_PISTON_ENGINE_SIMULATOR_H */

@@ -20,7 +20,7 @@ class PlantTests(unittest.TestCase):
         run = Experiment(Scenario(), no_answer)
         with self.assertRaises(TimeoutError):
             run.step()
-        self.assertEqual((run.engine.time_us, run.engine.angle, run.engine.omega), (0, 0, 0))
+        self.assertEqual((run.engine.time_us, run.engine.angle, run.engine.rpm), (0, 0, 0))
 
     def test_spark_requires_dwell_charge_and_compression(self):
         cyl = Cylinder(charge_mg=5.0)

@@ -10,9 +10,9 @@
 #include "derivative_filter.h"
 #include "vehicle_drag_constraint.h"
 #include "delay_filter.h"
-#include "engine.h"
 
 #include <chrono>
+#include <memory>
 
 class Simulator {
 public:
@@ -36,6 +36,8 @@ public:
     void releaseSimulation();
 
     virtual void startFrame(double dt);
+    // Exact steps, not paced by GUI or audio buffer feedback.
+    void startFixedFrame(int steps);
     bool simulateStep();
     virtual double getTotalExhaustFlow() const;
     int readAudioOutput(int samples, int16_t *target);
@@ -88,12 +90,11 @@ protected:
     atg_scs::RigidBodySystem *m_system;
 
 private:
+    void beginFrame(int steps, double audioInputRate);
     void updateFilteredEngineSpeed(double dt);
 
-private:
-    atg_scs::RigidBody m_vehicleMass;
-    VehicleDragConstraint m_vehicleDrag;
-
+    std::unique_ptr<atg_scs::SleSolver> m_sleSolver;
+    std::unique_ptr<atg_scs::OdeSolver> m_odeSolver;
     Synthesizer m_synthesizer;
 
     std::chrono::steady_clock::time_point m_simulationStart;

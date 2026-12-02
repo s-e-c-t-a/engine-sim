@@ -4,13 +4,35 @@ import csv
 from dataclasses import dataclass
 import math
 import time
-from typing import TextIO
+from typing import Protocol, TextIO
 
 from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
 from .strategy import Status
 
 Exchange = Callable[[int, bool], tuple[Outputs, Status]]
+
+
+class EngineModel(Protocol):
+    @property
+    def time_us(self) -> int: ...
+    @property
+    def angle(self) -> float: ...
+    @property
+    def rpm(self) -> float: ...
+    @property
+    def ckp(self) -> bool: ...
+
+    def advance(self, pins: Outputs, starter: bool, load_nm: float) -> int: ...
+
+
+@dataclass(frozen=True)
+class StepSignals:
+    pins: Outputs
+    status: Status
+    burn: int
+    starter: bool
+    load_nm: float
 
 
 @dataclass(frozen=True)
@@ -31,9 +53,11 @@ class Scenario:
 
 
 class Experiment:
-    def __init__(self, scenario: Scenario, exchange: Exchange, trace: TextIO | None = None):
-        self.engine = Engine(scenario.initial_angle)
-        self.scenario, self.exchange = scenario, exchange
+    def __init__(self, scenario: Scenario, exchange: Exchange, trace: TextIO | None = None,
+                 *, engine: EngineModel | None = None,
+                 observe: Callable[[StepSignals], None] | None = None):
+        self.engine = engine if engine is not None else Engine(scenario.initial_angle)
+        self.scenario, self.exchange, self.observe = scenario, exchange, observe
         self.writer = csv.writer(trace, lineterminator="\n") if trace is not None else None
         if self.writer is not None:
             self.writer.writerow(("t_us", "phase_deg", "rpm", "ckp", "sync", "ecu_deg", "ecu_rpm",
@@ -76,6 +100,8 @@ class Experiment:
             self.writer.writerow((t, f"{angle:.5f}", f"{rpm:.5f}", int(ckp), int(self.status.synced),
                                   self.status.crank_d10 / 10, self.status.rpm, pins.coils, cmd.injectors,
                                   pins.injectors, burn, int(starter), load))
+        if self.observe is not None:
+            self.observe(StepSignals(pins, self.status, burn, starter, load))
 
     def summary(self) -> dict:
         return dict(profile=NAME, t_us=self.engine.time_us, first_sync_us=self.first_sync_us,

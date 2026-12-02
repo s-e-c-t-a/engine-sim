@@ -1,6 +1,6 @@
 """Run with: python3 -m engine_stand demo [--trace trace.csv]."""
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import json
 import math
 import os
@@ -11,6 +11,8 @@ import sys
 import time
 
 from . import wire
+from .native_model import NativeEngine
+from .recording import Recording
 from .run import Experiment, Scenario, advance
 
 
@@ -84,7 +86,7 @@ def debugger(run: Experiment, speed: float) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="v0.1 software-only I4 engine / ECU stand")
+    parser = argparse.ArgumentParser(description="Software-only I4 engine / ECU stand")
     subs = parser.add_subparsers(dest="mode", required=True)
     ecu = subs.add_parser("ecu", help="serve one ECU session on loopback")
     ecu.add_argument("--port", type=int, default=wire.DEFAULT_PORT)
@@ -95,6 +97,8 @@ def main(argv=None) -> int:
         sub.add_argument("--drop-reply", type=int, metavar="SEQ", help="lose one reply to test retries")
     for sub in (start, engine):
         sub.add_argument("--trace", type=Path, help="write deterministic CSV (overwrites file)")
+        sub.add_argument("--native", type=Path, metavar="LIB", help="use built engine-sim-stand library")
+        sub.add_argument("--record", type=Path, metavar="DIR", help="write native WAV and HTML replay")
         sub.add_argument("--speed", type=float, default=0, help="virtual speed in percent, 0 = unpaced")
         sub.add_argument("--interactive", action="store_true", help="start paused, enable stepping")
         sub.add_argument("--duration-ms", type=int, default=5000)
@@ -115,27 +119,36 @@ def main(argv=None) -> int:
 
     if not math.isfinite(args.speed) or args.speed < 0:
         parser.error("speed must be finite and nonnegative")
+    if args.record and args.native is None:
+        parser.error("--record requires --native")
     scenario = Scenario(args.duration_ms, args.starter_ms, args.fuel_cut_ms, args.phase_deg, args.load_step_nm)
     service = start_ecu(args.drop_reply) if args.mode == "demo" else nullcontext(args.port)
-    with service as port, wire.Link(port) as link:
-        with (args.trace.open("w", encoding="utf-8", newline="") if args.trace else nullcontext()) as trace:
-            run = Experiment(scenario, link.step, trace)
-            wall = time.monotonic()
-            if args.interactive:
-                debugger(run, args.speed)
-            else:
-                advance(run, run.remaining, args.speed)
-            elapsed = time.monotonic() - wall
-            print(json.dumps(run.summary()))
-            print(f"wall={elapsed:.3f}s effective={run.engine.time_us / 1e4 / max(elapsed, 1e-9):.1f}% "
-                  f"UDP retries={link.retries}", file=sys.stderr)
+    with ExitStack() as stack:
+        model = stack.enter_context(NativeEngine(args.native, scenario.initial_angle)) if args.native else None
+        port = stack.enter_context(service)
+        link = stack.enter_context(wire.Link(port))
+        trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
+        recording = stack.enter_context(Recording(args.record, model)) if args.record and model else None
+        run = Experiment(scenario, link.step, trace, engine=model, observe=recording.observe if recording else None)
+        wall = time.monotonic()
+        if args.interactive:
+            debugger(run, args.speed)
+        else:
+            advance(run, run.remaining, args.speed)
+        elapsed = time.monotonic() - wall
+        result = run.summary()
+        if model is not None:
+            result.update(backend="engine-sim", fuel_mg=model.state.fuel_mg)
+    print(json.dumps(result))
+    print(f"wall={elapsed:.3f}s effective={run.engine.time_us / 1e4 / max(elapsed, 1e-9):.1f}% "
+          f"UDP retries={link.retries}", file=sys.stderr)
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, RuntimeError) as err:
+    except (AttributeError, OSError, ValueError, RuntimeError) as err:
         sys.exit(f"stand: {err}")
     except KeyboardInterrupt:
         sys.exit(130)

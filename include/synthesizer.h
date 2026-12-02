@@ -14,6 +14,7 @@
 #include <mutex>
 #include <atomic>
 #include <condition_variable>
+#include <random>
 
 class Synthesizer {
     public:
@@ -70,6 +71,9 @@ class Synthesizer {
 
         int readAudioOutput(int samples, int16_t *buffer);
 
+        // Render directly from queued input when the audio thread is not in use.
+        int renderOffline(int maxSamples, int16_t *buffer);
+
         void writeInput(const double *data);
         void endInputBlock();
 
@@ -119,6 +123,10 @@ class Synthesizer {
         std::condition_variable m_cv0;
 
         ProcessingFilters *m_filters;
+
+    private:
+        // Audio must not consume samples from combustion's RNG.
+        std::minstd_rand m_airNoiseGenerator;
 };
 
 #endif /* ATG_ENGINE_SIM_ENGINE_SYNTHESIZER_H */

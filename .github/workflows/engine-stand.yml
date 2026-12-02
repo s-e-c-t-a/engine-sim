@@ -1,9 +1,9 @@
 name: Python engine and ECU stand
 on:
   push:
-    paths: ["engine_stand/**", ".github/workflows/engine-stand.yml"]
+    paths: ["engine_stand/**", "include/**", "src/**", "test/**", "dependencies/submodules/**", "CMakeLists.txt", ".github/workflows/engine-stand.yml"]
   pull_request:
-    paths: ["engine_stand/**", ".github/workflows/engine-stand.yml"]
+    paths: ["engine_stand/**", "include/**", "src/**", "test/**", "dependencies/submodules/**", "CMakeLists.txt", ".github/workflows/engine-stand.yml"]
   workflow_dispatch:
 
 jobs:
@@ -20,3 +20,24 @@ jobs:
           python-version: "3.10"
       - name: Unit and two-process UDP acceptance tests
         run: python -m unittest discover -s engine_stand/tests -v
+
+  native-stand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Fetch pinned solver and CSV test dependency
+        run: git submodule update --init -- dependencies/submodules/simple-2d-constraint-solver dependencies/submodules/csv-io
+      - name: Build headless engine-sim
+        run: |
+          cmake -S . -B build/native -DENGINE_SIM_HEADLESS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native --target engine-sim-stand engine-sim-test --parallel 2
+      - name: Test actuator, audio and native UDP loop
+        env:
+          STAND_NATIVE_LIB: build/native/libengine-sim-stand.so
+        run: |
+          ctest --test-dir build/native -R ExternalCombustionTests --output-on-failure
+          python -m unittest engine_stand.tests.test_native -v

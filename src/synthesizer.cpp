@@ -1,8 +1,8 @@
 #include "../include/synthesizer.h"
 
 #include "../include/utilities.h"
-#include "../include/delta.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 
@@ -15,6 +15,7 @@ Synthesizer::Synthesizer() {
     m_inputBufferSize = 0;
     m_inputWriteOffset = 0.0;
     m_inputSamplesRead = 0;
+    m_latency = 0;
 
     m_audioBufferSize = 0;
 
@@ -42,6 +43,7 @@ void Synthesizer::initialize(const Parameters &p) {
     m_inputSampleRate = p.inputSampleRate;
     m_audioSampleRate = p.audioSampleRate;
     m_audioParameters = p.initialAudioParameters;
+    m_airNoiseGenerator.seed();
 
     m_inputSamplesRead = 0;
 
@@ -126,6 +128,7 @@ void Synthesizer::destroy() {
 
     for (int i = 0; i < m_inputChannelCount; ++i) {
         m_inputChannels[i].data.destroy();
+        delete[] m_inputChannels[i].transferBuffer;
         m_filters[i].convolution.destroy();
     }
 
@@ -156,6 +159,22 @@ int Synthesizer::readAudioOutput(int samples, int16_t *buffer) {
     const int samplesConsumed = std::min(samples, newDataLength);
 
     return samplesConsumed;
+}
+
+int Synthesizer::renderOffline(int maxSamples, int16_t *buffer) {
+    assert(m_thread == nullptr);
+    if (m_inputChannelCount == 0 || maxSamples <= 0) return 0;
+
+    const int count = std::min(maxSamples, static_cast<int>(m_inputChannels[0].data.size()));
+    for (int ch = 0; ch < m_inputChannelCount; ++ch) {
+        InputChannel &input = m_inputChannels[ch];
+        input.data.readAndRemove(count, input.transferBuffer);
+        m_filters[ch].jitterFilter.setJitterScale(m_audioParameters.inputSampleNoise);
+        m_filters[ch].airNoiseLowPass.setCutoffFrequency(
+            m_audioParameters.airNoiseFrequencyCutoff, m_audioSampleRate);
+    }
+    for (int i = 0; i < count; ++i) buffer[i] = renderAudio(i);
+    return count;
 }
 
 void Synthesizer::waitProcessed() {
@@ -284,9 +303,8 @@ int16_t Synthesizer::renderAudio(int inputSample) {
     const float convAmount = m_audioParameters.convolution;
 
     float signal = 0;
+    std::uniform_real_distribution<float> noiseDistribution(-1.0f, 1.0f);
     for (int i = 0; i < m_inputChannelCount; ++i) {
-        const float r_0 = 2.0 * ((double)rand() / RAND_MAX) - 1.0;
-
         const float jitteredSample =
             m_filters[i].jitterFilter.fast_f(m_inputChannels[i].transferBuffer[inputSample]);
 
@@ -295,7 +313,7 @@ int16_t Synthesizer::renderAudio(int inputSample) {
         const float f = f_in - f_dc;
         const float f_p = m_filters[i].derivative.f(f_in);
 
-        const float noise = 2.0 * ((double)rand() / RAND_MAX) - 1.0;
+        const float noise = noiseDistribution(m_airNoiseGenerator);
         const float r =
             m_filters->airNoiseLowPass.fast_f(noise);
         const float r_mixed =
@@ -304,7 +322,7 @@ int16_t Synthesizer::renderAudio(int inputSample) {
         float v_in =
             f_p * dF_F_mix
             + f * r_mixed * (1 - dF_F_mix);
-        if (fpclassify(v_in) == FP_SUBNORMAL) {
+        if (std::fpclassify(v_in) == FP_SUBNORMAL) {
             v_in = 0;
         }
 

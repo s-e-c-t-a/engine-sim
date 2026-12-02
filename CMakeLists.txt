@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.14)
 
+option(ENGINE_SIM_HEADLESS "Build the native stand without the desktop app" OFF)
 option(DTV "Enable video output" OFF)
 option(PIRANHA_ENABLED "Enable scripting input" ON)
 option(DISCORD_ENABLED "Enable Discord Rich Presence" ON)
@@ -27,6 +28,13 @@ set(CMAKE_CXX_STANDARD 17)
 # ========================================================
 # GTEST
 
+# The pinned GoogleTest predates the minimum policy level accepted by CMake 4.
+if (CMAKE_VERSION VERSION_GREATER_EQUAL 4.0 AND NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+endif()
+if (POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
 include(FetchContent)
 FetchContent_Declare(
     googletest
@@ -134,13 +142,23 @@ add_library(engine-sim STATIC
     include/vtec_valvetrain.h
 )
 
-target_link_libraries(engine-sim
-    simple-2d-constraint-solver
-    csv-io
-    delta-basic)
+find_package(Threads REQUIRED)
+target_link_libraries(engine-sim PUBLIC simple-2d-constraint-solver Threads::Threads)
 
 target_include_directories(engine-sim
     PUBLIC dependencies/submodules)
+
+if (ENGINE_SIM_HEADLESS)
+    add_subdirectory(dependencies/submodules/simple-2d-constraint-solver EXCLUDE_FROM_ALL)
+    add_subdirectory(dependencies/submodules/csv-io EXCLUDE_FROM_ALL)
+    if (NOT MSVC)
+        # Portability shims for the pinned solver, without patching the submodule.
+        target_compile_definitions(simple-2d-constraint-solver PUBLIC __forceinline=inline)
+        target_compile_options(simple-2d-constraint-solver PRIVATE -include cstring)
+    endif()
+    set_target_properties(engine-sim simple-2d-constraint-solver PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_subdirectory(engine_stand/native)
+else()
 
 if (PIRANHA_ENABLED)
     add_library(engine-sim-script-interpreter STATIC
@@ -276,6 +294,8 @@ add_executable(engine-sim-app WIN32
 
 target_link_libraries(engine-sim-app
     engine-sim
+    delta-basic
+    csv-io
 )
 
 if (DTV)
@@ -301,6 +321,8 @@ target_include_directories(engine-sim-app
 
 add_subdirectory(dependencies)
 
+endif() # ENGINE_SIM_HEADLESS
+
 # GTEST
 
 enable_testing()
@@ -310,11 +332,13 @@ add_executable(engine-sim-test
     test/gas_system_tests.cpp
     test/function_test.cpp
     test/synthesizer_tests.cpp
+    test/external_combustion_tests.cpp
 )
 
 target_link_libraries(engine-sim-test
     gtest_main
     engine-sim
+    csv-io
 )
 
 include(GoogleTest)

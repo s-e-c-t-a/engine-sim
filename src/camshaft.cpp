@@ -5,6 +5,7 @@
 #include "../include/units.h"
 
 #include <cmath>
+#include <cstring>
 #include <assert.h>
 
 Camshaft::Camshaft() {

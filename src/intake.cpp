@@ -57,22 +57,16 @@ void Intake::destroy() {
     /* void */
 }
 
-void Intake::process(double dt) {
+void Intake::process(double dt, bool premixFuel) {
     const double ideal_afr = 0.8 * m_molecularAfr * 4;
-    const double current_afr = (m_system.mix().p_o2 + m_system.mix().p_inert) / m_system.mix().p_fuel;
-
     const double p_air = ideal_afr / (1 + ideal_afr);
-    GasSystem::Mix fuelAirMix;
-    fuelAirMix.p_fuel = 1 - p_air;
-    fuelAirMix.p_inert = p_air * 0.75;
-    fuelAirMix.p_o2 = p_air * 0.25;
-
-    const double idle_afr = 2.0;
-    const double p_idle_air = idle_afr / (1 + idle_afr);
-    GasSystem::Mix fuelMix;
-    fuelMix.p_fuel = (1.0 - p_idle_air);
-    fuelMix.p_inert = p_idle_air * 0.75;
-    fuelMix.p_o2 = p_idle_air * 0.25;
+    GasSystem::Mix mainMix{0.0, 0.79, 0.21};
+    GasSystem::Mix idleMix = mainMix;
+    if (premixFuel) {
+        mainMix = {1 - p_air, p_air * 0.75, p_air * 0.25};
+        constexpr double p_idle_air = 2.0 / 3.0;
+        idleMix = {1 - p_idle_air, p_idle_air * 0.75, p_idle_air * 0.25};
+    }
 
     const double throttle = getThrottlePlatePosition();
     const double flowAttenuation = std::cos(throttle * constants::pi / 2);
@@ -84,13 +78,13 @@ void Intake::process(double dt) {
     flowParams.direction_y = -1.0;
     flowParams.dt = dt;
 
-    m_atmosphere.reset(units::pressure(1.0, units::atm), units::celcius(25.0), fuelAirMix);
+    m_atmosphere.reset(units::pressure(1.0, units::atm), units::celcius(25.0), mainMix);
     flowParams.system_0 = &m_atmosphere;
     flowParams.system_1 = &m_system;
     flowParams.k_flow = flowAttenuation * m_inputFlowK;
     m_flow = m_system.flow(flowParams);
 
-    m_atmosphere.reset(units::pressure(1.0, units::atm), units::celcius(25.0), fuelMix);
+    m_atmosphere.reset(units::pressure(1.0, units::atm), units::celcius(25.0), idleMix);
     flowParams.system_0 = &m_atmosphere;
     flowParams.system_1 = &m_system;
     flowParams.k_flow = m_idleFlowK;
@@ -100,10 +94,10 @@ void Intake::process(double dt) {
     m_system.updateVelocity(dt, m_velocityDecay);
 
     if (m_flow > 0) {
-        m_totalFuelInjected += fuelAirMix.p_fuel * m_flow;
+        m_totalFuelInjected += mainMix.p_fuel * m_flow;
     }
 
     if (idleCircuitFlow > 0) {
-        m_totalFuelInjected += fuelMix.p_fuel * idleCircuitFlow;
+        m_totalFuelInjected += idleMix.p_fuel * idleCircuitFlow;
     }
 }

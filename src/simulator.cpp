@@ -1,5 +1,8 @@
 #include "../include/simulator.h"
 
+#include <algorithm>
+#include <cmath>
+
 Simulator::Simulator() {
     m_engine = nullptr;
     m_vehicle = nullptr;
@@ -29,16 +32,16 @@ void Simulator::initialize(const Parameters &params) {
     if (params.systemType == SystemType::NsvOptimized) {
         atg_scs::OptimizedNsvRigidBodySystem *system =
             new atg_scs::OptimizedNsvRigidBodySystem;
-        system->initialize(
-            new atg_scs::GaussSeidelSleSolver);
+        m_sleSolver = std::make_unique<atg_scs::GaussSeidelSleSolver>();
+        system->initialize(m_sleSolver.get());
         m_system = system;
     }
     else {
         atg_scs::GenericRigidBodySystem *system =
             new atg_scs::GenericRigidBodySystem;
-        system->initialize(
-            new atg_scs::GaussianEliminationSleSolver,
-            new atg_scs::NsvOdeSolver);
+        m_sleSolver = std::make_unique<atg_scs::GaussianEliminationSleSolver>();
+        m_odeSolver = std::make_unique<atg_scs::NsvOdeSolver>();
+        system->initialize(m_sleSolver.get(), m_odeSolver.get());
         m_system = system;
     }
 
@@ -56,36 +59,36 @@ void Simulator::loadSimulation(Engine *engine, Vehicle *vehicle, Transmission *t
 
 void Simulator::releaseSimulation() {
     m_synthesizer.endAudioRenderingThread();
-    if (m_system != nullptr) m_system->reset();
-
     destroy();
 }
 
 void Simulator::startFrame(double dt) {
     if (m_engine == nullptr) {
-        m_steps = 0;
+        beginFrame(0, 0);
         return;
     }
 
-    m_simulationStart = std::chrono::steady_clock::now();
-    m_currentIteration = 0;
-    m_synthesizer.setInputSampleRate(m_simulationFrequency * m_simulationSpeed);
-
-    const double timestep = getTimestep();
-    m_steps = (int)std::round((dt * m_simulationSpeed) / timestep);
-
+    int steps = static_cast<int>(std::round(dt * m_simulationSpeed / getTimestep()));
     const double targetLatency = getSynthesizerInputLatencyTarget();
     if (m_synthesizer.getLatency() < targetLatency) {
-        m_steps = static_cast<int>((m_steps + 1) * 1.1);
+        steps = static_cast<int>((steps + 1) * 1.1);
     }
     else if (m_synthesizer.getLatency() > targetLatency) {
-        m_steps = static_cast<int>((m_steps - 1) * 0.9);
-        if (m_steps < 0) {
-            m_steps = 0;
-        }
+        steps = static_cast<int>((steps - 1) * 0.9);
     }
+    beginFrame(steps, m_simulationFrequency * m_simulationSpeed);
+}
 
+void Simulator::startFixedFrame(int steps) {
+    beginFrame(steps, m_simulationFrequency);
+}
+
+void Simulator::beginFrame(int steps, double audioInputRate) {
+    m_simulationStart = std::chrono::steady_clock::now();
+    m_currentIteration = 0;
+    m_steps = m_engine != nullptr ? std::max(steps, 0) : 0;
     if (m_steps > 0) {
+        m_synthesizer.setInputSampleRate(audioInputRate);
         for (int i = 0; i < m_engine->getIntakeCount(); ++i) {
             m_engine->getIntake(i)->m_flowRate = 0;
         }
@@ -122,8 +125,8 @@ bool Simulator::simulateStep() {
         shaft->m_body.theta = outputShaft->m_body.theta;
     }
 
-    const int index =
-        static_cast<int>(std::floor(DynoTorqueSamples * outputShaft->getCycleAngle() / (4 * constants::pi)));
+    const int index = std::min(DynoTorqueSamples - 1,
+        static_cast<int>(DynoTorqueSamples * outputShaft->getCycleAngle() / (4 * constants::pi)));
     const int step = m_engine->isSpinningCw() ? 1 : -1;
     m_dynoTorqueSamples[index] = m_dyno.getTorque();
 
@@ -166,6 +169,17 @@ void Simulator::endFrame() {
 
 void Simulator::destroy() {
     m_synthesizer.destroy();
+    delete m_system;
+    m_system = nullptr;
+    m_odeSolver.reset();
+    m_sleSolver.reset();
+    delete[] m_dynoTorqueSamples;
+    m_dynoTorqueSamples = nullptr;
+    m_engine = nullptr;
+    m_vehicle = nullptr;
+    m_transmission = nullptr;
+    m_lastDynoTorqueSample = 0;
+    m_steps = m_currentIteration = 0;
 }
 
 void Simulator::startAudioRenderingThread() {

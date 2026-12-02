@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import math
 
-from .profile import Outputs, PITCH, PRESENT, SLOTS, STEP_US
+from .profile import Outputs, PITCH, STEP_US, crank_level
 
 # Compression TDC by cylinder, not visible to the ECU. Firing order 1-3-4-2.
 _COMPRESSION_TDC = (0, 540, 180, 360)
@@ -13,11 +13,6 @@ _WORK_J_PER_MG = 9.0            # effective work, not fuel heating value
 _POWER_ARC = 145.0              # duration of positive torque in crank degrees
 # Integral of sin(pi * angle / arc) over the stroke, in radians.
 _POWER_INTEGRAL = 2 * math.radians(_POWER_ARC) / math.pi
-
-
-def crank_level(angle_deg: float) -> bool:
-    """Conditioned digital CKP. First rising edge after the gap = pair 1/4 TDC."""
-    return ((angle_deg // PITCH) % SLOTS < PRESENT and angle_deg % PITCH < PITCH / 2)
 
 
 @dataclass

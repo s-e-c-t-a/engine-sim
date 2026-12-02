@@ -51,8 +51,7 @@ void Crankshaft::getRodJournalPositionGlobal(int i, double *x, double *y) {
     double lx, ly;
     getRodJournalPositionLocal(i, &lx, &ly);
 
-    *x = lx + m_body.p_x;
-    *y = ly + m_body.p_y;
+    m_body.localToWorld(lx, ly, x, y);
 }
 
 void Crankshaft::resetAngle() {

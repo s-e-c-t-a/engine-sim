@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine Stand · Запись прогона</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #10161d; color: #e6edf3; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1000px; margin: auto; padding: 28px clamp(14px, 4vw, 40px); }
+h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); }
+p { color: #a1b2c1; margin: 8px 0 18px; }
+.badge { color: #79e1d7; font: 12px ui-monospace, monospace; letter-spacing: .12em; }
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin: 16px 0; }
+.readouts div { background: #18212b; border: 1px solid #293847; border-radius: 8px; padding: 10px 12px; }
+.readouts span { display: block; color: #a1b2c1; font-size: 13px; }
+.readouts output { font: bold 20px ui-monospace, monospace; }
+canvas { display: block; width: 100%; background: #121b24; border: 1px solid #293847; border-radius: 9px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+audio { flex: 1 1 280px; min-width: 0; }
+select { font: inherit; margin-left: .4em; }
+#graph { cursor: pointer; }
+a { color: #79e1d7; }
+</style>
+<main>
+  <div class="badge">ENGINE STAND · MTR1 · OFFLINE REPLAY</div>
+  <h1>Запись работы двигателя</h1>
+  <p>Поршни и давление из ядра engine-sim. ЭБУ — отдельный Python-процесс по UDP.<br>
+     <code id="profile"></code> · тестовый профиль, не калибровка ВАЗ-21126.</p>
+  <div class="readouts">
+    <div><span>Время, с</span><output id="time"></output></div>
+    <div><span>Коленвал, об/мин</span><output id="rpm"></output></div>
+    <div><span>Впуск, кПа</span><output id="map"></output></div>
+    <div><span>Топливо, мг</span><output id="fuel"></output></div>
+    <div><span>ДПКВ</span><output id="sync"></output></div>
+  </div>
+  <canvas id="engine" width="900" height="335" aria-label="Разрез и состояние четырёх цилиндров"></canvas>
+  <div class="controls">
+    <audio id="audio" controls preload="metadata" src="engine.wav" aria-label="Запись звука выхлопа"></audio>
+    <label>Темп записи<select id="rate"><option value="0.25">¼×</option><option value="0.5">½×</option>
+      <option value="1" selected>1×</option><option value="2">2×</option></select></label>
+  </div>
+  <canvas id="graph" width="900" height="106" aria-label="График оборотов во времени"></canvas>
+  <p>Нажмите Play для воспроизведения. Щелчок по графику перематывает запись.
+     <a href="engine.wav" download>Скачать WAV</a></p>
+</main>
+<script type="application/json" id="recording">/*__STAND_RECORDING__*/</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const {profile, frames} = JSON.parse(byId('recording').textContent);
+const audio = byId('audio');
+const engine = byId('engine');
+const plot = byId('graph');
+const ctx = engine.getContext('2d');
+const graph = plot.getContext('2d');
+const duration = frames[frames.length - 1].t;
+const maxRpm = Math.max(100, frames.reduce((max, frame) => Math.max(max, frame.rpm), 0));
+byId('profile').textContent = profile;
+byId('rate').onchange = e => { audio.playbackRate = Number(e.target.value); };
+plot.onclick = e => {
+    const rect = plot.getBoundingClientRect();
+    if (Number.isFinite(audio.duration)) audio.currentTime = (e.clientX - rect.left) / rect.width * audio.duration;
+};
+
+function findFrame(us) {
+    let lo = 0, hi = frames.length;
+    while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (frames[mid].t <= us) lo = mid;
+        else hi = mid;
+    }
+    return frames[lo];
+}
+
+function circle(x, y, radius, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fill();
+}
+
+function drawFrame(f, us) {
+    byId('time').value = (us / 1e6).toFixed(2);
+    byId('rpm').value = Math.round(f.rpm);
+    byId('map').value = f.map.toFixed(1);
+    byId('fuel').value = f.fuel.toFixed(1);
+    byId('sync').value = f.sync ? 'Захват' : 'Поиск';
+    ctx.clearRect(0, 0, engine.width, engine.height);
+    ctx.font = '15px system-ui';
+    ctx.fillStyle = '#bfcfdd';
+    ctx.fillText(`Стартер: ${f.starter ? 'ВКЛ' : 'ВЫКЛ'}    ·    Нагрузка: ${f.load.toFixed(1)} Н·м    ·    Угол: ${f.angle.toFixed(1)}°`, 26, 28);
+    for (let i = 0; i < 4; ++i) {
+        const x = 119 + 220 * i;
+        const head = 68;
+        const base = 276;
+        const y = base - 1.13 * f.piston[i];
+        const angle = (90 - f.angle + (i === 0 || i === 3 ? 0 : 180)) * Math.PI / 180;
+        const pinX = x + 1.13 * 37.8 * Math.cos(angle);
+        const pinY = base - 1.13 * 37.8 * Math.sin(angle);
+        const bit = 1 << i;
+        const heat = Math.max(0, Math.min(1, (f.pressure[i] - 100) / 1600));
+        ctx.fillStyle = '#213141';
+        ctx.fillRect(x - 60, head, 120, 146);
+        ctx.fillStyle = `rgba(255, 144, 55, ${heat * .85})`;
+        ctx.fillRect(x - 54, head + 2, 108, Math.max(0, y - head - 2));
+        circle(x, base, 46, '#223547');
+        ctx.strokeStyle = '#91b2c7';
+        ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.moveTo(x, y + 9); ctx.lineTo(pinX, pinY); ctx.stroke();
+        circle(pinX, pinY, 8, '#d3ecf7');
+        ctx.fillStyle = '#8da5b7';
+        ctx.fillRect(x - 53, y, 106, 19);
+        circle(x - 24, 55, 6, f.injectors & bit ? '#45e1cf' : '#35505f');
+        circle(x + 24, 55, 6, f.burn & bit ? '#ffb956' : f.coils & bit ? '#9197ff' : '#35505f');
+        ctx.fillStyle = '#e6edf3';
+        ctx.fillText(`${i + 1} · ${Math.round(f.pressure[i])} кПа`, x - 49, 208);
+    }
+
+    graph.clearRect(0, 0, plot.width, plot.height);
+    graph.strokeStyle = '#64cfca';
+    graph.lineWidth = 2;
+    graph.beginPath();
+    for (const point of frames) {
+        graph.lineTo(point.t / Math.max(1, duration) * plot.width, 100 - 84 * point.rpm / maxRpm);
+    }
+    graph.stroke();
+    const marker = us / Math.max(1, duration) * plot.width;
+    graph.strokeStyle = '#ffd083';
+    graph.beginPath(); graph.moveTo(marker, 0); graph.lineTo(marker, plot.height); graph.stroke();
+    graph.font = '14px system-ui';
+    graph.fillStyle = '#bfcfdd';
+    graph.fillText('Обороты за весь прогон', 14, 19);
+}
+
+let lastTime = -1;
+function tick() {
+    const us = Math.min(duration, Math.round(audio.currentTime * 1e6));
+    if (us !== lastTime) {
+        drawFrame(findFrame(us), us);
+        lastTime = us;
+    }
+    requestAnimationFrame(tick);
+}
+tick();
+</script>
+</html>

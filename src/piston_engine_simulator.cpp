@@ -33,10 +33,12 @@ PistonEngineSimulator::~PistonEngineSimulator() {
     assert(m_crankshaftFrictionConstraints == nullptr);
     assert(m_exhaustFlowStagingBuffer == nullptr);
     assert(m_delayFilters == nullptr);
-    assert(m_antialiasingFilters == nullptr);
+    assert(m_crankshaftLinks == nullptr);
 }
 
-void PistonEngineSimulator::loadSimulation(Engine *engine, Vehicle *vehicle, Transmission *transmission) {
+void PistonEngineSimulator::loadSimulation(Engine *engine, Vehicle *vehicle, Transmission *transmission,
+    double initialCrankAngle)
+{
     Simulator::loadSimulation(engine, vehicle, transmission);
 
     m_engine = engine;
@@ -73,7 +75,7 @@ void PistonEngineSimulator::loadSimulation(Engine *engine, Vehicle *vehicle, Tra
 
         crankshaft->m_body.p_x = crankshaft->getPosX();
         crankshaft->m_body.p_y = crankshaft->getPosY();
-        crankshaft->m_body.theta = 0;
+        crankshaft->m_body.theta = initialCrankAngle;
         crankshaft->m_body.m =
             crankshaft->getMass() + crankshaft->getFlywheelMass();
         crankshaft->m_body.I = crankshaft->getMomentOfInertia();
@@ -223,10 +225,10 @@ void PistonEngineSimulator::placeAndInitialize() {
             + exhaust->getLength();
         const double speedOfSound = 343.0 * units::m / units::sec;
         const double delay = exhaustLength / speedOfSound;
-        m_delayFilters[i].initialize(delay, 10000.0);
+        m_delayFilters[i].initialize(delay, getSimulationFrequency());
     }
 
-    m_engine->getIgnitionModule()->reset();
+    if (!m_externalCombustion) m_engine->getIgnitionModule()->reset();
 
     m_exhaustFlowStagingBuffer = new double[m_engine->getExhaustSystemCount()];
 }
@@ -280,14 +282,39 @@ void PistonEngineSimulator::placeCylinder(int i) {
     piston->m_body.theta = bank->getAngle() + constants::pi;
 }
 
+void PistonEngineSimulator::setExternalCombustion(bool enabled) {
+    if (m_externalCombustion == enabled) return;
+    m_externalCombustion = enabled;
+    if (!enabled && m_engine != nullptr) m_engine->getIgnitionModule()->reset();
+}
+
+bool PistonEngineSimulator::applyExternalCombustion(int cylinder, bool spark, double fuelMoles) {
+    if (!m_externalCombustion || m_engine == nullptr ||
+        cylinder < 0 || cylinder >= m_engine->getCylinderCount()) return false;
+    CombustionChamber *chamber = m_engine->getChamber(cylinder);
+    CylinderHead *head = chamber->getCylinderHead();
+    const int channel = chamber->getPiston()->getCylinderIndex();
+
+    if (fuelMoles > 0) {
+        chamber->m_intakeRunnerAndManifold.injectFuel(fuelMoles);
+        head->getIntake(channel)->m_totalFuelInjected += fuelMoles;
+    }
+    // A wasted spark when the exhaust or intake valve is open is not a
+    // compression ignition. No 720° cycle information is sent to the ECU.
+    if (!spark || head->intakeValveLift(channel) > 0 || head->exhaustValveLift(channel) > 0 ||
+        chamber->isLit()) return false;
+    chamber->ignite();
+    return chamber->isLit();
+}
+
 void PistonEngineSimulator::simulateStep_() {
     const double timestep = getTimestep();
     IgnitionModule *im = m_engine->getIgnitionModule();
-    im->update(timestep);
+    if (!m_externalCombustion) im->update(timestep);
 
     const int cylinderCount = m_engine->getCylinderCount();
     for (int i = 0; i < cylinderCount; ++i) {
-        if (im->getIgnitionEvent(i)) {
+        if (!m_externalCombustion && im->getIgnitionEvent(i)) {
             m_engine->getChamber(i)->ignite();
         }
 
@@ -308,7 +335,7 @@ void PistonEngineSimulator::simulateStep_() {
         }
 
         for (int j = 0; j < intakeCount; ++j) {
-            m_engine->getIntake(j)->process(fluidTimestep);
+            m_engine->getIntake(j)->process(fluidTimestep, !m_externalCombustion);
             m_engine->getIntake(j)->m_flowRate += m_engine->getIntake(j)->m_flow;
         }
 
@@ -317,7 +344,7 @@ void PistonEngineSimulator::simulateStep_() {
         }
     }
 
-    im->resetIgnitionEvents();
+    if (!m_externalCombustion) im->resetIgnitionEvents();
 }
 
 double PistonEngineSimulator::getTotalExhaustFlow() const {
@@ -332,12 +359,9 @@ double PistonEngineSimulator::getTotalExhaustFlow() const {
 void PistonEngineSimulator::endFrame() {
     Simulator::endFrame();
 
-    if (m_engine == nullptr) {
-        return;
-    }
+    if (m_engine == nullptr || getCurrentIteration() == 0) return;
 
-    const double frameTimestep = simulationSteps() * getTimestep();
-    const int cylinderCount = m_engine->getCylinderCount();
+    const double frameTimestep = getCurrentIteration() * getTimestep();
     for (int i = 0; i < m_engine->getIntakeCount(); ++i) {
         m_engine->getIntake(i)->m_flowRate /= frameTimestep;
     }
@@ -350,21 +374,23 @@ void PistonEngineSimulator::destroy() {
     if (m_cylinderWallConstraints != nullptr) delete[] m_cylinderWallConstraints;
     if (m_linkConstraints != nullptr) delete[] m_linkConstraints;
     if (m_crankshaftFrictionConstraints != nullptr) delete[] m_crankshaftFrictionConstraints;
-    if (m_exhaustFlowStagingBuffer != nullptr) delete[] m_exhaustFlowStagingBuffer;
-    if (m_system != nullptr) delete m_system;
-    if (m_delayFilters != nullptr) delete[] m_delayFilters;
+    delete[] m_exhaustFlowStagingBuffer;
+    delete[] m_crankshaftLinks;
+    delete[] m_delayFilters;
 
     m_crankConstraints = nullptr;
     m_cylinderWallConstraints = nullptr;
     m_linkConstraints = nullptr;
     m_crankshaftFrictionConstraints = nullptr;
     m_exhaustFlowStagingBuffer = nullptr;
-    m_system = nullptr;
+    m_crankshaftLinks = nullptr;
 
     m_vehicle = nullptr;
     m_transmission = nullptr;
     m_engine = nullptr;
     m_delayFilters = nullptr;
+    m_externalCombustion = false;
+    Simulator::destroy();
 }
 
 void PistonEngineSimulator::writeToSynthesizer() {
@@ -376,9 +402,6 @@ void PistonEngineSimulator::writeToSynthesizer() {
     const double attenuation = std::min(std::abs(filteredEngineSpeed()), 40.0) / 40.0;
     const double attenuation_3 = attenuation * attenuation * attenuation;
 
-    static double lastValveLift[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-
-    const double timestep = getTimestep();
     const int cylinderCount = m_engine->getCylinderCount();
     for (int i = 0; i < cylinderCount; ++i) {
         Piston *piston = m_engine->getPiston(i);
@@ -396,8 +419,6 @@ void PistonEngineSimulator::writeToSynthesizer() {
                 1.0 * (chamber->m_exhaustRunnerAndPrimary.pressure() - units::pressure(1.0, units::atm))
                 + 0.1 * chamber->m_exhaustRunnerAndPrimary.dynamicPressure(1.0, 0.0)
                 + 0.1 * chamber->m_exhaustRunnerAndPrimary.dynamicPressure(-1.0, 0.0));
-
-        lastValveLift[i] = head->exhaustValveLift(piston->getCylinderIndex());
 
         const double delayedExhaustPulse =
             m_delayFilters[i].fast_f(exhaustFlow);

@@ -1,4 +1,3 @@
-#include "..\include\engine.h"
 #include "../include/engine.h"
 
 #include "../include/constants.h"
@@ -107,6 +106,10 @@ void Engine::destroy() {
 
     for (int i = 0; i < m_intakeCount; ++i) {
         m_intakes[i].destroy();
+    }
+
+    for (int i = 0; i < m_cylinderBankCount; ++i) {
+        m_heads[i].destroy();
     }
 
     m_ignitionModule.destroy();
