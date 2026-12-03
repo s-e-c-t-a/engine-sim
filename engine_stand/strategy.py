@@ -10,6 +10,7 @@ class Status:
     synced: bool
     rpm: int
     crank_d10: int          # estimated mechanical angle in tenths of a degree
+    phase_d10: int | None = None
 
 
 @dataclass(frozen=True)

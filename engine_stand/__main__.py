@@ -107,6 +107,7 @@ def main(argv=None) -> int:
                          help="decode the test 60-2 wheel with the Verilator shared library")
         sub.add_argument("--drop-reply", type=int, metavar="SEQ", help="lose one reply to test retries")
     for sub in (start, engine):
+        sub.add_argument("--cam", action="store_true", help="enable the synthetic cam sensor and sequential injection")
         sub.add_argument("--trace", type=Path, help="write deterministic CSV (overwrites file)")
         sub.add_argument("--native", type=Path, metavar="LIB", help="use built engine-sim-stand library")
         sub.add_argument("--record", type=Path, metavar="DIR", help="write native WAV and HTML replay")
@@ -145,13 +146,13 @@ def main(argv=None) -> int:
     cut = args.fuel_cut_ms if args.fuel_cut_ms is not None else (revs.FUEL_CUT_MS if args.rev_demo else 3000)
     load = args.load_step_nm if args.load_step_nm is not None else (0.0 if args.rev_demo else 4.0)
     scenario = Scenario(duration, args.starter_ms, cut, args.phase_deg, load, args.rev_demo,
-                        args.starter_delay_ms, args.ignition_off_ms)
+                        args.starter_delay_ms, args.ignition_off_ms, args.cam)
     service = (start_ecu(args.drop_reply, args.rtl_decoder, rev_demo=args.rev_demo)
                if args.mode == "demo" else nullcontext(args.port))
     with ExitStack() as stack:
         model = stack.enter_context(NativeEngine(args.native, scenario.initial_angle)) if args.native else None
         port = stack.enter_context(service)
-        link = stack.enter_context(wire.Link(port))
+        link = stack.enter_context(wire.Link(port, cam=args.cam))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
         recording = stack.enter_context(Recording(args.record, model)) if args.record and model else None
         run = Experiment(scenario, link.step, trace, engine=model,

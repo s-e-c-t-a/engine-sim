@@ -35,9 +35,9 @@ jobs:
         run: |
           cmake -S . -B build/native -DENGINE_SIM_HEADLESS=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native --target engine-sim-stand engine-sim-test --parallel 2
-      - name: Test actuator, audio and native UDP loop
+      - name: Test actuator, audio, native UDP loop and live panel
         env:
           STAND_NATIVE_LIB: build/native/libengine-sim-stand.so
         run: |
           ctest --test-dir build/native -R ExternalCombustionTests --output-on-failure
-          python -m unittest engine_stand.tests.test_native -v
+          python -m unittest engine_stand.tests.test_native engine_stand.tests.test_live -v

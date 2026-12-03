@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="stand-token" content="__CONTROL_TOKEN__">
+<title>Engine Stand · Живой стенд</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #10161d; color: #e6edf3; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 1220px; margin: auto; padding: 24px clamp(12px, 3vw, 34px); }
+h1 { margin: 2px 0 6px; font-size: clamp(25px, 4vw, 36px); }
+h2 { margin: 0 0 10px; font-size: 17px; }
+p { margin: 8px 0; color: #aebdca; }
+.badge, .hint { font: 13px ui-monospace, monospace; color: #77dbd0; }
+#state { color: #f3c780; }
+#error { color: #ff9c93; min-height: 1.3em; }
+.panel { margin: 12px 0; padding: 12px; border: 1px solid #324353; border-radius: 9px; background: #18212b; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 15px; }
+.controls + .controls { margin-top: 11px; }
+button, input { font: inherit; }
+button { background: #233545; color: #eef8fb; border: 1px solid #466175; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
+#run { background: #12534f; }
+input[type=number] { width: 5.5em; }
+input[type=checkbox] { accent-color: #52d6c5; }
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(119px, 1fr)); gap: 8px; margin: 10px 0; }
+.readouts div { padding: 8px 10px; background: #18212b; border: 1px solid #293847; border-radius: 7px; }
+.readouts span { display: block; color: #aebdca; font-size: 13px; }
+.readouts output { font: bold 19px ui-monospace, monospace; }
+.visuals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.visuals .panel { margin: 0; min-width: 0; }
+canvas { display: block; width: 100%; background: #111922; border-radius: 6px; }
+@media (max-width: 930px) { .visuals { grid-template-columns: 1fr; } }
+</style>
+<script src="live.js" defer></script>
+</head>
+<body>
+<main>
+  <div class="badge">ENGINE STAND · LIVE · LOOPBACK</div>
+  <h1>Двигатель и ЭБУ</h1>
+  <p><code id="profile">test-i4-60-2</code> · стендовый профиль, не калибровка ВАЗ-21126.</p>
+  <div class="panel">
+    <div class="controls">
+      <button id="run" disabled>Пуск времени</button>
+      <button id="step" disabled>Шаг 100 мкс</button>
+      <button id="step10" disabled>Шаг 10 мс</button>
+      <label>Темп, % <input id="speed" type="number" min="1" max="100" step="any" value="100" disabled></label>
+      <button id="sound" aria-pressed="false">Включить звук</button>
+      <span class="hint" id="audioInfo">Звук выхлопа при 100%</span>
+    </div>
+    <div class="controls" id="manual">
+      <label><input id="ignition_on" type="checkbox" disabled> Зажигание</label>
+      <label><input id="starter" type="checkbox" disabled> Стартер</label>
+      <label><input id="fuel" type="checkbox" checked disabled> Подача топлива</label>
+      <label>Нагрузка, Н·м <input id="load_nm" type="number" min="0" max="100" step="0.5" value="3" disabled></label>
+    </div>
+    <p id="guide">Включите зажигание и стартер, затем пустите время. После запуска снимите стартер.</p>
+    <div id="state" role="status">Подключение…</div>
+    <div id="error" role="alert"></div>
+  </div>
+  <div class="readouts">
+    <div><span>Время, с</span><output id="time"></output></div>
+    <div><span>Вал, об/мин</span><output id="rpm"></output></div>
+    <div><span>Оценка ЭБУ</span><output id="ecuRpm"></output></div>
+    <div><span>Впуск, кПа</span><output id="map"></output></div>
+    <div><span>Рампа, кПа</span><output id="rail"></output></div>
+    <div><span>Топливо, мг</span><output id="dose"></output></div>
+    <div><span>ДПКВ</span><output id="sync"></output></div>
+  </div>
+  <div class="visuals">
+    <section class="panel">
+      <h2>Механика · engine-sim</h2>
+      <canvas id="engine" width="760" height="330" aria-label="Положение поршней и давление в цилиндрах"></canvas>
+    </section>
+    <section class="panel">
+      <h2>Сигналы · <label>окно <select id="zoom">
+        <option value="20">20 мс</option><option value="50">50 мс</option>
+        <option value="100">100 мс</option><option value="200" selected>200 мс</option>
+      </select></label></h2>
+      <canvas id="waves" width="880" height="350" aria-label="ДПКВ, синхронизация, катушки и форсунки по виртуальному времени"></canvas>
+    </section>
+  </div>
+  <p>Двигатель ведёт виртуальные часы. Панель только показывает состояние и меняет воздействия на границе шага. Закрытие вкладки не останавливает стенд; остановка сервера — Ctrl+C.</p>
+</main>
+</body>
+</html>

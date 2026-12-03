@@ -21,6 +21,10 @@ audio { flex: 1 1 280px; min-width: 0; }
 select { font: inherit; margin-left: .4em; }
 #graph { cursor: pointer; }
 #signals { margin-top: 12px; }
+#phaseGuide { margin: 12px 0; }
+.cycle { display: grid; grid-template-columns: 1fr 1fr; margin: 8px 0; }
+.cycle div { border: 1px solid #465768; padding: 8px; }
+.cycle div + div { border-left: 0; }
 a { color: #79e1d7; }
 </style>
 <main>
@@ -37,7 +41,7 @@ a { color: #79e1d7; }
     <div><span>Коленвал, об/мин</span><output id="rpm"></output></div>
     <div><span>Впуск, кПа</span><output id="map"></output></div>
     <div><span>Топливо, мг</span><output id="fuel"></output></div>
-    <div><span>ДПКВ</span><output id="sync"></output></div>
+    <div><span>Синхронизация ДПКВ</span><output id="sync"></output></div>
     <div><span>Зажигание</span><output id="ignition"></output></div>
     <div><span>Режим стенда</span><output id="engineMode"></output></div>
     <div><span>Бензонасос</span><output id="pump"></output></div>
@@ -61,8 +65,21 @@ a { color: #79e1d7; }
       </select>
     </label>
     <span id="signalRange"></span>
+    <button id="phaseJump" type="button" hidden>К захвату фазы</button>
   </div>
-  <canvas id="signals" width="1200" height="700" aria-label="Диаграммы режима двигателя, зажигания, бензонасоса, давления в рампе, стартера, дросселя, форсунок, катушек и фазы коленвала"></canvas>
+  <section id="phaseGuide" hidden aria-label="ДПКВ и ДПРВ за два оборота">
+    <div class="cycle">
+      <div><strong>0–360°</strong><br>От ВМТ сжатия цилиндра 1<br>Метка ДПРВ на 123–141°</div>
+      <div><strong>360–720°</strong><br>От ВМТ сжатия цилиндра 4<br>ДПРВ держит высокий уровень</div>
+    </div>
+    <p>Пропуск зубьев ДПКВ 60−2 повторяется на обоих оборотах. ЭБУ отсчитывает
+       угол в пределах 360° от первого зуба после пропуска. Метка ДПРВ указывает
+       оборот 0–360° и повторяется раз в 720°. Углы 123–141° заданы для тестового профиля.
+       На дорожке «Фаза захвачена» высокий уровень означает последовательный впрыск при включённой подаче топлива.
+       Катушки также переходят на раздельные импульсы. Уже запланированный парный импульс
+       может завершиться после захвата фазы.</p>
+  </section>
+  <canvas id="signals" width="1200" height="700" aria-label="Осциллограммы датчиков и выходов ЭБУ, угол рабочего цикла и состояние двигателя"></canvas>
   <p>Нажмите Play для воспроизведения. Щелчок по графику перематывает запись.
      <a href="engine.wav" download>Скачать WAV</a></p>
 </main>
@@ -70,7 +87,10 @@ a { color: #79e1d7; }
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
-const {profile, frames, signals: signalEvents = []} = JSON.parse(byId('recording').textContent);
+const {profile, frames, signals: signalEvents = [], ckp: ckpEdges = []} =
+    JSON.parse(byId('recording').textContent);
+const hasCam = signalEvents.some(event => event[8] != null);
+const firstPhaseSync = signalEvents.find(event => event[9] === true);
 const audio = byId('audio');
 const engine = byId('engine');
 const plot = byId('graph');
@@ -81,8 +101,19 @@ const signals = signalsPlot.getContext('2d');
 const duration = frames[frames.length - 1].t;
 const maxRpm = Math.max(100, frames.reduce((max, frame) => Math.max(max, frame.rpm), 0));
 byId('profile').textContent = profile;
+byId('phaseGuide').hidden = !hasCam;
 byId('rate').onchange = e => { audio.playbackRate = Number(e.target.value); };
 byId('signalZoom').onchange = () => drawSignals(Math.min(duration, Math.round(audio.currentTime * 1e6)));
+if (firstPhaseSync) {
+    const button = byId('phaseJump');
+    button.hidden = false;
+    button.textContent = `Захват фазы · ${(firstPhaseSync[0] / 1e6).toFixed(4)} с`;
+    button.onclick = () => {
+        audio.pause();
+        byId('signalZoom').value = '1';
+        audio.currentTime = firstPhaseSync[0] / 1e6;
+    };
+}
 plot.onclick = e => {
     const rect = plot.getBoundingClientRect();
     if (Number.isFinite(audio.duration)) audio.currentTime = (e.clientX - rect.left) / rect.width * audio.duration;
@@ -177,8 +208,16 @@ function drawSignals(us) {
     const end = start + span;
     byId('signalRange').textContent = `${(start / 1e6).toFixed(3)}–${(end / 1e6).toFixed(3)} с`;
     const rows = [
-        {label: 'Коленвал, фаза 0–720°', color: '#ffd083',
+        {label: 'Угол цикла 0–720°', color: '#ffd083',
          value: frame => frame.angle / 720, type: 'analog'},
+        ...(ckpEdges.length ? [
+            {label: span <= 1e6 ? 'ДПКВ 60−2' : 'ДПКВ · масштаб ≤ 1 с',
+             color: '#72b7ff', events: span <= 1e6 ? ckpEdges : [], eventIndex: 1, type: 'event'},
+        ] : []),
+        ...(hasCam ? [
+            {label: 'ДПРВ · метка = 0', color: '#ffd083', eventIndex: 8, type: 'event'},
+            {label: 'Фаза захвачена', color: '#79e1d7', eventIndex: 9, type: 'event'},
+        ] : []),
         {label: 'Стартер', color: '#f08c74', eventIndex: 1, type: 'event'},
         {label: 'Дроссель', color: '#64cfca', eventIndex: 2, type: 'eventAnalog'},
         {label: 'Зажигание', color: '#ffe082', eventIndex: 5, type: 'event'},
@@ -217,35 +256,44 @@ function drawSignals(us) {
         signals.clip();
         signals.beginPath();
         let drawing = false;
-        const points = type === 'analog' ? frames : signalEvents;
+        const digital = type === 'event';
+        const yFor = sample => digital
+            ? center + rowHeight * .20 - Number(sample) * rowHeight * .40
+            : center + rowHeight * .29 - sample * rowHeight * .58;
+        const points = type === 'analog' ? frames : rowEntry.events ?? signalEvents;
+        const timeOf = type === 'analog' ? point => point.t : point => point[0];
+        let first = 0, limit = points.length;
+        while (first < limit) {
+            const mid = (first + limit) >> 1;
+            if (timeOf(points[mid]) < start) first = mid + 1;
+            else limit = mid;
+        }
         let previous = null;
-        for (const frame of points) {
-                let sample;
-                if (type === 'event' && rowEntry.bit != null) {
-                    sample = Boolean(frame[rowEntry.eventIndex] & (1 << rowEntry.bit));
-                } else if (type === 'event' || type === 'eventAnalog') {
-                    sample = frame[rowEntry.eventIndex];
-                } else if (type === 'eventMode') {
-                    const states = {OFF: 0, IGNITION_ON: 1, STARTING: 2, RUNNING: 3, IGNITION_OFF: 4};
-                    sample = states[frame[rowEntry.eventIndex]] / 4;
-                } else {
-                    sample = value(frame);
-                }
-                if (sample == null) continue;
-                const time = type === 'analog' ? frame.t : frame[0];
-                const x = left + (time - start) / Math.max(1, span) * plotWidth;
-                if (previous !== null && type !== 'analog') {
-                    const previousY = type === 'eventAnalog' || type === 'eventMode'
-                        ? center + rowHeight * .29 - previous * rowHeight * .58
-                        : center + rowHeight * .20 - Number(previous) * rowHeight * .40;
-                    signals.lineTo(x, previousY);
-                }
-            const y = type === 'analog' || type === 'eventAnalog' || type === 'eventMode'
-                ? center + rowHeight * .29 - sample * rowHeight * .58
-                : center + rowHeight * .20 - Number(sample) * rowHeight * .40;
+        for (let i = Math.max(0, first - 1); i < points.length; ++i) {
+            const frame = points[i];
+            let sample;
+            if (digital && rowEntry.bit != null) {
+                sample = Boolean(frame[rowEntry.eventIndex] & (1 << rowEntry.bit));
+            } else if (digital || type === 'eventAnalog') {
+                sample = frame[rowEntry.eventIndex];
+            } else if (type === 'eventMode') {
+                const states = {OFF: 0, IGNITION_ON: 1, STARTING: 2, RUNNING: 3, IGNITION_OFF: 4};
+                sample = states[frame[rowEntry.eventIndex]] / 4;
+            } else {
+                sample = value(frame);
+            }
+            if (sample == null) continue;
+            const time = timeOf(frame);
+            const x = left + (time - start) / Math.max(1, span) * plotWidth;
+            if (previous !== null && type !== 'analog') signals.lineTo(x, yFor(previous));
+            const y = yFor(sample);
             if (drawing) signals.lineTo(x, y);
             else { signals.moveTo(x, y); drawing = true; }
-                previous = sample;
+            previous = sample;
+            if (time >= end) break;
+        }
+        if (drawing && type !== 'analog' && timeOf(points[points.length - 1]) < end) {
+            signals.lineTo(width - right, yFor(previous));
         }
         signals.stroke();
         signals.restore();

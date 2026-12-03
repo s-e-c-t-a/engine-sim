@@ -21,6 +21,7 @@ class Recording:
         self.directory, self.engine = directory, engine
         self.frames: list[dict] = []
         self.signal_events: list[list] = []
+        self.ckp_edges: list[tuple[int, bool]] = []
         self.last_signal_state: tuple | None = None
         self.pending_burn = 0
         self.last = _IDLE
@@ -51,8 +52,8 @@ class Recording:
         self.wav = wave.open(str(self.directory / "engine.wav"), "wb")
         self.wav.setparams((1, 2, AUDIO_HZ, 0, "NONE", "not compressed"))
         self.append_frame(_IDLE)
-        self.signal_events.append([0, False, None, 0, 0, False, False, "OFF"])
-        self.last_signal_state = (False, None, 0, 0, False, False, "OFF")
+        self.signal_events.append([0, False, None, 0, 0, False, False, "OFF", None, None])
+        self.last_signal_state = tuple(self.signal_events[0][1:])
         return self
 
     def __exit__(self, exc_type, *_):
@@ -65,7 +66,7 @@ class Recording:
             self.wav.close()
         if exc_type is None:
             data = json.dumps({"profile": NAME, "frames": self.frames,
-                               "signals": self.signal_events},
+                               "signals": self.signal_events, "ckp": self.ckp_edges},
                               allow_nan=False, separators=(",", ":"))
             template = Path(__file__).with_name("replay.html").read_text(encoding="utf-8")
             (self.directory / "replay.html").write_text(
@@ -73,10 +74,13 @@ class Recording:
 
     def observe(self, sample: StepSignals):
         t = self.engine.time_us
+        if sample.ckp is not None and (not self.ckp_edges or sample.ckp != self.ckp_edges[-1][1]):
+            self.ckp_edges.append((t, sample.ckp))
         self.pending_burn |= sample.burn
         self.last = sample
         state = (sample.starter, sample.throttle, sample.pins.injectors, sample.pins.coils,
-                 sample.ignition_on, sample.pump_on, sample.engine_mode)
+                 sample.ignition_on, sample.pump_on, sample.engine_mode, sample.cam,
+                 sample.status.phase_d10 is not None if sample.cam is not None else None)
         if state != self.last_signal_state:
             self.signal_events.append([t, *state])
             self.last_signal_state = state

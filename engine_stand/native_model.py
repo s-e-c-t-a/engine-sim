@@ -4,7 +4,7 @@ import ctypes as c
 from pathlib import Path
 import sys
 
-from .profile import Outputs, STEP_US, crank_level
+from .profile import Outputs, STEP_US, cam_level, crank_level
 
 AUDIO_HZ = 44100
 _ABI_VERSION = 2
@@ -69,6 +69,10 @@ class NativeEngine:
     @property
     def ckp(self) -> bool:
         return crank_level(self.angle)
+
+    @property
+    def cam(self) -> bool:
+        return cam_level(self.angle)
 
     def set_throttle(self, opening: float) -> None:
         if not self._handle:

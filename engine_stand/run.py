@@ -11,7 +11,7 @@ from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
 from .strategy import Status
 
-Exchange = Callable[[int, bool], tuple[Outputs, Status]]
+Exchange = Callable[..., tuple[Outputs, Status]]
 
 # Synthetic fuel-system settings for the stand, not vehicle calibration.
 PUMP_TARGET_KPA = 300.0
@@ -33,6 +33,8 @@ class EngineModel(Protocol):
     def rpm(self) -> float: ...
     @property
     def ckp(self) -> bool: ...
+    @property
+    def cam(self) -> bool: ...
 
     def advance(self, pins: Outputs, starter: bool, load_nm: float,
                 ignition_on: bool = True) -> int: ...
@@ -50,6 +52,16 @@ class StepSignals:
     pump_on: bool = False
     rail_pressure_kpa: float = 0.0
     engine_mode: str = "OFF"
+    cam: bool | None = None
+    ckp: bool | None = None
+
+
+@dataclass(frozen=True)
+class DriverInputs:
+    ignition_on: bool = False
+    starter: bool = False
+    fuel: bool = True
+    load_nm: float = 3.0
 
 
 @dataclass(frozen=True)
@@ -62,6 +74,7 @@ class Scenario:
     rev_demo: bool = False
     starter_delay_ms: int = 0
     ignition_off_ms: int | None = None
+    cam: bool = False
 
     def __post_init__(self):
         if (self.duration_ms <= 0 or self.starter_ms < 0 or self.fuel_cut_ms < 0 or
@@ -88,10 +101,12 @@ class Experiment:
         self.throttle: float | None = None
         self.writer = csv.writer(trace, lineterminator="\n") if trace is not None else None
         if self.writer is not None:
-            self.writer.writerow(("t_us", "phase_deg", "rpm", "ckp", "sync", "ecu_deg", "ecu_rpm",
+            columns = ("t_us", "phase_deg", "rpm", "ckp", "sync", "ecu_deg", "ecu_rpm",
                                   "coils", "inj_cmd", "inj_applied", "burn", "starter", "load_nm",
-                                  "ignition_on", "pump_on", "rail_pressure_kpa"))
+                                  "ignition_on", "pump_on", "rail_pressure_kpa")
+            self.writer.writerow(columns + (("cam", "phase_sync", "ecu_phase_deg") if scenario.cam else ()))
         self.first_sync_us: int | None = None
+        self.first_phase_sync_us: int | None = None
         self.rpm_at_release: float | None = None
         self.rpm_at_cut: float | None = None
         self.burns = [0] * 4
@@ -103,26 +118,40 @@ class Experiment:
         self.prime_complete = False
         self.pump_run_latched = False
         self.pump_low_rpm_since_us: int | None = None
+        self._ignition_was_on = False
 
     @property
     def remaining(self) -> int:
         return (self.scenario.duration_ms * 1000 - self.engine.time_us) // STEP_US
 
-    def step(self) -> None:
+    def step(self, inputs: DriverInputs | None = None) -> None:
         if self.remaining <= 0:
             raise ValueError("experiment complete")
         e, s = self.engine, self.scenario
         t, angle, rpm, ckp = e.time_us, e.angle % 720, e.rpm, e.ckp
         # No integration before a matching response. No phase/RPM on the wire.
-        cmd, self.status = self.exchange(t, ckp)
+        cam = e.cam if s.cam else None
+        cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
+        if self.status.phase_d10 is not None and self.first_phase_sync_us is None:
+            self.first_phase_sync_us = t
         if s.rev_demo and t % revs.THROTTLE_UPDATE_US == 0:
             assert self.set_throttle is not None
             self.throttle = revs.throttle_at(t)
             self.set_throttle(self.throttle)
-        ignition_on = s.ignition_off_ms is None or t < s.ignition_off_ms * 1000
-        starter = (ignition_on and
-                   s.starter_delay_ms * 1000 <= t < (s.starter_delay_ms + s.starter_ms) * 1000)
-        fuel = t < s.fuel_cut_ms * 1000 and ignition_on
+        if inputs is None:
+            inputs = DriverInputs(
+                ignition_on=s.ignition_off_ms is None or t < s.ignition_off_ms * 1000,
+                starter=s.starter_delay_ms * 1000 <= t < (s.starter_delay_ms + s.starter_ms) * 1000,
+                fuel=t < s.fuel_cut_ms * 1000,
+                load_nm=3.0 + (s.load_step_nm if 2_100_000 <= t < 2_700_000 else 0.0),
+            )
+        ignition_on = inputs.ignition_on
+        starter = inputs.starter and ignition_on
+        fuel = inputs.fuel and ignition_on
+        if ignition_on and not self._ignition_was_on:
+            self.prime_started_us = self.prime_pressure_reached_us = None
+            self.prime_complete = False
+        self._ignition_was_on = ignition_on
         # Prime ends after pressure reaches its threshold and a short hold,
         # bounded by a timeout. Cranking/running keeps the pump energized.
         turning = starter or rpm >= PUMP_RUNNING_RPM
@@ -159,7 +188,7 @@ class Experiment:
         tau_s = RAIL_PRESSURE_RISE_TAU_S if pump else RAIL_PRESSURE_DECAY_TAU_S
         self.rail_pressure_kpa += (pressure_target - self.rail_pressure_kpa) * min(
             1.0, STEP_US / 1_000_000 / tau_s)
-        load = 3.0 + (s.load_step_nm if 2_100_000 <= t < 2_700_000 else 0.0)
+        load = inputs.load_nm
         pins = Outputs(cmd.coils if ignition_on else 0, cmd.injectors if fuel else 0)
         burn = e.advance(pins, starter, load, ignition_on=ignition_on)
         if self.status.synced and self.first_sync_us is None:
@@ -174,10 +203,14 @@ class Experiment:
             if not starter and fuel:
                 self.unassisted_burns += burn.bit_count()
         if self.writer is not None:
-            self.writer.writerow((t, f"{angle:.5f}", f"{rpm:.5f}", int(ckp), int(self.status.synced),
+            row = (t, f"{angle:.5f}", f"{rpm:.5f}", int(ckp), int(self.status.synced),
                                   self.status.crank_d10 / 10, self.status.rpm, pins.coils, cmd.injectors,
                                   pins.injectors, burn, int(starter), load, int(ignition_on), int(pump),
-                                  f"{self.rail_pressure_kpa:.2f}"))
+                                  f"{self.rail_pressure_kpa:.2f}")
+            if cam is not None:
+                phase = self.status.phase_d10
+                row += (int(cam), int(phase is not None), "" if phase is None else phase / 10)
+            self.writer.writerow(row)
         if self.observe is not None:
             if not ignition_on:
                 mode = "IGNITION_OFF" if e.rpm >= 50 else "OFF"
@@ -188,13 +221,17 @@ class Experiment:
             else:
                 mode = "IGNITION_ON"
             self.observe(StepSignals(pins, self.status, burn, starter, load, self.throttle,
-                                     ignition_on, pump, self.rail_pressure_kpa, mode))
+                                     ignition_on, pump, self.rail_pressure_kpa, mode, cam, ckp))
 
     def summary(self) -> dict:
-        return dict(profile=NAME, t_us=self.engine.time_us, first_sync_us=self.first_sync_us,
+        summary = dict(profile=NAME, t_us=self.engine.time_us, first_sync_us=self.first_sync_us,
                     rpm_starter_off=self.rpm_at_release, rpm_fuel_cut=self.rpm_at_cut,
                     burns_by_cylinder=self.burns.copy(), unassisted_burns=self.unassisted_burns,
                     final_rpm=self.engine.rpm, final_sync=self.status.synced)
+        if self.scenario.cam:
+            summary.update(first_phase_sync_us=self.first_phase_sync_us,
+                           final_phase_sync=self.status.phase_d10 is not None)
+        return summary
 
 
 def advance(run: Experiment, count: int, speed: float,

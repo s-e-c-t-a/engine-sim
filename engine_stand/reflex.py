@@ -1,5 +1,6 @@
 """Fast CKP decoder and independent pin timers, all in virtual microseconds."""
-from .profile import MISSING, Outputs, PAIRS, PITCH, PRESENT, SLOTS, STEP_US
+from .cam_decoder import CamDecoder
+from .profile import COMPRESSION_TDC, MISSING, Outputs, PITCH, PRESENT, SLOTS, STEP_US
 from .strategy import Setpoints, Status
 
 
@@ -8,7 +9,7 @@ def locked_status(slot: int, period_us: float, elapsed_us: int) -> Status:
     limit = MISSING + 1 if slot == PRESENT - 1 else 1
     fraction = min(elapsed_us / period_us, limit)
     return Status(True, round(60e6 / (SLOTS * period_us)),
-                  int(10 * PITCH * (slot + fraction)) % 3600)
+                  min(int(10 * PITCH * (slot + fraction)), 3599))
 
 
 class Decoder:
@@ -89,18 +90,22 @@ class Reflex:
 
     def __init__(self, decoder=None):
         self.decoder = Decoder() if decoder is None else decoder
-        self.coils = [PinTimer() for _ in PAIRS]
-        self.injectors = [PinTimer() for _ in PAIRS]
+        self.coils = [PinTimer() for _ in COMPRESSION_TDC]
+        self.injectors = [PinTimer() for _ in COMPRESSION_TDC]
+        self.last_injection_tooth = [None for _ in COMPRESSION_TDC]
 
-    def drive(self, t: int, tooth: int | None, cmd: Setpoints | None) -> Outputs:
-        coils = injectors = 0
-        for (tdc, mask), coil, injector in zip(PAIRS, self.coils, self.injectors):
+    def drive(self, t: int, tooth: int | None, cmd: Setpoints | None,
+              cam: CamDecoder | None = None) -> Outputs:
+        coils = 0
+        phased = cam is not None and cam.phase_synced
+        cycle = 720 if phased else 360
+        angle = tooth * PITCH + (cam.half * 360 if phased else 0) if tooth is not None else None
+        for cylinder, (tdc, coil) in enumerate(zip(COMPRESSION_TDC, self.coils)):
             if not self.decoder.synced:
                 coil.clear()
-                injector.clear()
                 continue
-            if tooth is not None and cmd is not None and t < cmd.valid_until_us:
-                before_tdc = (tdc - tooth * PITCH) % 360
+            if angle is not None and cmd is not None and t < cmd.valid_until_us:
+                before_tdc = (tdc - angle) % cycle
                 if before_tdc == 42:
                     # Predict spark from a measured tooth BEFORE TDC, not from
                     # the true plant angle. No firmware callback at either edge.
@@ -108,11 +113,37 @@ class Reflex:
                     fire = t + round(delay)
                     dwell = min(cmd.dwell_us, self.MAX_DWELL_US)
                     coil.arm(t, fire - dwell, fire, cmd.valid_until_us)
-                elif before_tdc == 90:
-                    width = min(cmd.injector_us, self.MAX_INJECT_US)
-                    injector.arm(t, t, t + width, cmd.valid_until_us)
             if coil.level(t):
-                coils |= mask
-            if injector.level(t):
-                injectors |= mask
-        return Outputs(coils, injectors)
+                coils |= 1 << cylinder
+        return Outputs(coils, self._drive_injectors(t, tooth, cmd, cam))
+
+    def _drive_injectors(self, t, tooth, cmd, cam):
+        if not self.decoder.synced:
+            for timer in self.injectors:
+                timer.clear()
+            self.last_injection_tooth = [None for _ in COMPRESSION_TDC]
+            return 0
+
+        if tooth is not None and cmd is not None and t < cmd.valid_until_us:
+            phased = cam is not None and cam.phase_synced
+            cycle, advance = (720, 270) if phased else (360, 90)
+            angle = tooth * PITCH + (cam.half * 360 if phased else 0)
+            width = min(cmd.injector_us, self.MAX_INJECT_US)
+            if phased:
+                # Combine the two paired doses, subject to the pulse limit.
+                width = min(2 * width, self.MAX_INJECT_US)
+            for cylinder, tdc in enumerate(COMPRESSION_TDC):
+                if (tdc - angle) % cycle != advance:
+                    continue
+                timer = self.injectors[cylinder]
+                if width <= 0 or timer.end > t:
+                    continue
+                if cam is not None:
+                    # A mode change can put the next event only 180 degrees away.
+                    position = cam.revolutions * SLOTS + tooth
+                    previous = self.last_injection_tooth[cylinder]
+                    if previous is not None and position - previous < SLOTS:
+                        continue
+                    self.last_injection_tooth[cylinder] = position
+                timer.arm(t, t, t + width, cmd.valid_until_us)
+        return sum(1 << cylinder for cylinder, timer in enumerate(self.injectors) if timer.level(t))

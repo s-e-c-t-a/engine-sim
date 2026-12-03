@@ -2,10 +2,8 @@
 from dataclasses import dataclass
 import math
 
-from .profile import Outputs, PITCH, STEP_US, crank_level
+from .profile import COMPRESSION_TDC, Outputs, PITCH, STEP_US, cam_level, crank_level
 
-# Compression TDC by cylinder, not visible to the ECU. Firing order 1-3-4-2.
-_COMPRESSION_TDC = (0, 540, 180, 360)
 _DT = STEP_US / 1e6
 _INERTIA = 0.16                 # kg m²
 _FLOW_MG_PER_S = 2000.0         # open injector
@@ -47,7 +45,7 @@ class Engine:
         self.angle = initial_angle_deg
         self.omega = 0.0
         self.time_us = 0
-        self.cylinders = [Cylinder() for _ in _COMPRESSION_TDC]
+        self.cylinders = [Cylinder() for _ in COMPRESSION_TDC]
 
     @property
     def rpm(self) -> float:
@@ -57,13 +55,17 @@ class Engine:
     def ckp(self) -> bool:
         return crank_level(self.angle)
 
+    @property
+    def cam(self) -> bool:
+        return cam_level(self.angle)
+
     def advance(self, pins: Outputs, starter: bool, load_nm: float,
                 ignition_on: bool = True) -> int:
         """Apply pins for [t, t+dt). Return mask of charges ignited at t."""
         fired = 0
         starter_nm = 36 * max(0.0, 1 - self.rpm / 450) if starter else 0.0
         torque = starter_nm - (5.0 + 0.12 * self.omega + load_nm)
-        for i, (cyl, tdc) in enumerate(zip(self.cylinders, _COMPRESSION_TDC)):
+        for i, (cyl, tdc) in enumerate(zip(self.cylinders, COMPRESSION_TDC)):
             bit = 1 << i
             if ignition_on and pins.injectors & bit:
                 cyl.port_mg = min(16.0, cyl.port_mg + _FLOW_MG_PER_S * _DT)
@@ -84,7 +86,7 @@ class Engine:
         if delta >= PITCH / 2:
             raise ValueError("outside test profile: crank step could skip a CKP edge")
         new_angle = self.angle + delta
-        for cyl, tdc in zip(self.cylinders, _COMPRESSION_TDC):
+        for cyl, tdc in zip(self.cylinders, COMPRESSION_TDC):
             # Close intake once per 720°, at BDC before compression.
             offset = 180 - tdc
             if (self.angle + offset) // 720 != (new_angle + offset) // 720:
