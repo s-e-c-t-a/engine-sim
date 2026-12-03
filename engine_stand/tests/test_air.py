@@ -1,0 +1,160 @@
+import math
+from functools import partial
+import unittest
+from unittest.mock import patch
+
+from engine_stand.air_charge import (FuelModel, LoadSample, SpeedDensity, SteadyMaf,
+                                    decode_air_sample)
+from engine_stand.ecu import Controller
+from engine_stand.profile import PROFILE_ID, STEP_US
+from engine_stand.reflex import Decoder
+from engine_stand.sensors import AirSource, LinearCalibration, MapSensorModel, RawAirSample, adc_voltage
+from engine_stand.strategy import Status, calculate
+from engine_stand import wire
+
+
+class AirSensorTests(unittest.TestCase):
+    def test_overrun_cut_has_hysteresis_and_recovers_independently_of_map(self):
+        ecu = Controller()
+        with patch.object(Decoder, "status") as decoder_status:
+            def sample(t, rpm, throttle, map_adc=690):
+                decoder_status.return_value = Status(True, rpm, 0)
+                return ecu.step(t, False, sensors=RawAirSample(
+                    AirSource.MAP, map_adc, 2048, throttle))[1]
+
+            self.assertFalse(sample(0, 1700, 468).overrun_cut)
+            self.assertTrue(sample(10_000, 3500, 468).overrun_cut)
+            self.assertEqual(ecu.command.injector_us, 0)
+            self.assertGreater(ecu.command.dwell_us, 0)
+            both = sample(20_000, 1800, 510, map_adc=0)
+            self.assertTrue(both.overrun_cut)
+            self.assertTrue(both.sensor_fault)
+            self.assertFalse(sample(30_000, 1300, 468).overrun_cut)
+            self.assertGreater(ecu.command.injector_us, 0)
+            self.assertTrue(sample(40_000, 3500, 468).overrun_cut)
+            self.assertFalse(sample(50_000, 3500, 700).overrun_cut)
+            self.assertTrue(sample(60_000, 3500, 468).overrun_cut)
+            broken = sample(70_000, 3500, 0, map_adc=0)
+            self.assertFalse(broken.overrun_cut)
+            self.assertTrue(broken.sensor_fault)
+
+    def test_sensor_calibration_can_be_replaced_without_changing_fuel_logic(self):
+        calibration = LinearCalibration(20, .5, 115, 4.5)
+        raw = MapSensorModel(calibration=calibration).sample(0, 60, 298.15, .1)
+        ecu = Controller(sensor_decoder=partial(decode_air_sample, calibration=calibration))
+        _, status = ecu.step(0, True, sensors=raw)
+        self.assertAlmostEqual(status.load.manifold_kpa, 60, delta=.015)
+        self.assertFalse(status.sensor_fault)
+
+    def test_sensor_voltage_adc_and_ecu_conversion(self):
+        # Published GM curve: .5 V at 19.8 kPa, 4.5 V at 95.3 kPa.
+        sensor = MapSensorModel(map_tau_s=0, iat_tau_s=0)
+        for pressure, voltage in ((19.8, .5), (95.3, 4.5), (101.325, 4.8192)):
+            raw = sensor.sample(0, pressure, 298.15, .5)
+            self.assertAlmostEqual(adc_voltage(raw.load_adc), voltage, delta=.001)
+            measured = decode_air_sample(raw)
+            self.assertFalse(measured.fault)
+            self.assertAlmostEqual(measured.manifold_kpa, pressure, delta=.012)
+            self.assertAlmostEqual(measured.temperature_k, 298.15, delta=.02)
+            self.assertAlmostEqual(measured.throttle, .5, delta=.0002)
+
+    def test_pressure_response_is_in_physical_time(self):
+        sensor = MapSensorModel(map_tau_s=.01)
+        sensor.sample(0, 20, 298.15, 0)
+        raw = sensor.sample(10_000, 100, 298.15, 1)
+        self.assertAlmostEqual(decode_air_sample(raw).manifold_kpa,
+                               100 - 80 / math.e, delta=.012)
+
+    def test_circuit_fault_cuts_requested_fuel_and_recovers(self):
+        ecu = Controller()
+        _, bad = ecu.step(0, True, sensors=RawAirSample(AirSource.MAP, 0, 2048, 410))
+        self.assertTrue(bad.sensor_fault)
+        self.assertEqual(bad.cycle_fuel_mg, 0)
+        self.assertEqual(ecu.command.injector_us, 0)
+        good = MapSensorModel().sample(10_000, 40, 298.15, .05)
+        _, recovered = ecu.step(10_000, True, sensors=good)
+        self.assertFalse(recovered.sensor_fault)
+        self.assertGreater(recovered.cycle_fuel_mg, 0)
+
+    def test_maf_adc_is_never_silently_decoded_as_map(self):
+        reading = decode_air_sample(RawAirSample(AirSource.MAF, 2048, 2048, 410))
+        self.assertEqual(reading.fault, "unsupported_air_sensor")
+        self.assertIsNone(reading.manifold_kpa)
+        self.assertEqual(calculate(0, Status(True, 1500, 0, load=reading)).injector_us, 0)
+
+
+class AirChargeTests(unittest.TestCase):
+    def test_ideal_gas_charge_and_per_revolution_fuel(self):
+        estimator = SpeedDensity(cylinder_m3=.0004, volumetric_efficiency=.8)
+        load = LoadSample(100, 1, 300)
+        air = estimator.estimate_mg(3000, load)
+        self.assertAlmostEqual(air, 371.5961214654822)
+        fuel = FuelModel(stoich_afr=14.7, target_lambda=1)
+        cmd = calculate(0, Status(True, 3000, 0, load=load), estimator=estimator, fuel=fuel)
+        self.assertAlmostEqual(cmd.cycle_fuel_mg, air / 14.7)
+        # Native injector is 3.2 mg/ms. Two doses must deliver the cycle mass.
+        self.assertAlmostEqual(cmd.injector_us * 2 * .0032, cmd.cycle_fuel_mg, delta=.0032)
+
+    def test_pressure_temperature_and_rpm_effects(self):
+        estimator = SpeedDensity()
+        low = estimator.estimate_mg(1500, LoadSample(20, .1, 300))
+        high = estimator.estimate_mg(1500, LoadSample(100, 1, 300))
+        self.assertAlmostEqual(high / low, 5)
+        self.assertAlmostEqual(estimator.estimate_mg(4000, LoadSample(100, 1, 300)), high)
+        self.assertAlmostEqual(estimator.estimate_mg(1500, LoadSample(100, 1, 330)), high / 1.1)
+
+    def test_maf_estimator_uses_same_fuel_and_scheduling_contract(self):
+        # 20 g/s / (3000/120 cycles/s * 4 cylinders) = .2 g per cylinder/cycle.
+        load = LoadSample(None, .5, source=AirSource.MAF, mass_flow_g_s=20)
+        cmd = calculate(0, Status(True, 3000, 0, load=load), estimator=SteadyMaf())
+        self.assertEqual(cmd.air_charge_mg, 200)
+        self.assertGreater(cmd.injector_us, 0)
+        self.assertFalse(cmd.sensor_fault)
+
+
+class AirProtocolTests(unittest.TestCase):
+    def test_overrun_status_survives_wire_without_setting_sensor_fault(self):
+        server = wire.Session()
+        peer = ("127.0.0.1", 12345)
+        link = wire.Link.__new__(wire.Link)
+        link.cam, link.version, link.air_source, link.seq = False, 4, AirSource.MAP, 1
+
+        def exchange(kind, payload):
+            request = wire.packet(kind, 77, link.seq, payload, version=4)
+            return server.reply(request, peer)[wire.HEADER.size:]
+
+        server.reply(wire.packet(wire.OPEN, 77, 0, wire.CONFIG.pack(PROFILE_ID, STEP_US),
+                                 version=4), peer)
+        link._exchange = exchange
+        with patch.object(Decoder, "status", return_value=Status(True, 2600, 0)):
+            _, status = link.step(0, False, sensors=RawAirSample(AirSource.MAP, 690, 2048, 468))
+        self.assertTrue(status.overrun_cut)
+        self.assertFalse(status.sensor_fault)
+        self.assertEqual(status.cycle_fuel_mg, 0)
+
+    def test_adc_validation_retry_and_fuel_diagnostics(self):
+        server = wire.Session()
+        peer = ("127.0.0.1", 12345)
+        def packet(kind, seq, body):
+            return wire.packet(kind, 77, seq, body, version=4)
+        server.reply(packet(wire.OPEN, 0, wire.CONFIG.pack(PROFILE_ID, STEP_US)), peer)
+        with patch.object(server.controller, "step", wraps=server.controller.step) as step:
+            for source, adc in ((1, 4096), (0, 2048), (255, 2048)):
+                bad = packet(wire.TICK, 1, wire.SENSOR_SAMPLE.pack(0, 1, 2, source, adc, 2048, 410))
+                reply = server.reply(bad, peer)
+                self.assertEqual(wire.header(reply, version=4), (wire.ERROR, 77, 1))
+            step.assert_not_called()
+            good = packet(wire.TICK, 1, wire.SENSOR_SAMPLE.pack(0, 1, 2, 1, 2048, 2048, 410))
+            reply = server.reply(good, peer)
+            self.assertEqual(server.reply(good, peer), reply)
+            step.assert_called_once_with(0, True, cam=None,
+                                        sensors=RawAirSample(AirSource.MAP, 2048, 2048, 410))
+            air, fuel, target, fault = wire.FUEL_PLAN.unpack_from(
+                reply, wire.HEADER.size + wire.PINS.size + wire.CAM_PHASE.size + wire.INJECTION_PLAN.size)
+            self.assertGreater(air, 0)
+            self.assertGreater(fuel, 0)
+            self.assertEqual((target, fault), (10000, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

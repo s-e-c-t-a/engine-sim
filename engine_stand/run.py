@@ -9,7 +9,9 @@ from typing import Protocol, TextIO
 from . import revs
 from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
-from .strategy import LoadSample, Status
+from .strategy import Status
+from .sensors import AirSource, MapSensorModel, RawAirSample, adc_voltage
+from .air_charge import decode_air_sample
 
 Exchange = Callable[..., tuple[Outputs, Status]]
 
@@ -54,6 +56,7 @@ class StepSignals:
     engine_mode: str = "OFF"
     cam: bool | None = None
     ckp: bool | None = None
+    air_sample: RawAirSample | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,7 @@ class DriverInputs:
     starter: bool = False
     fuel: bool = True
     load_nm: float = 3.0
+    throttle: float = 0.018
 
 
 @dataclass(frozen=True)
@@ -77,8 +81,11 @@ class Scenario:
     cam: bool = False
     load_fueling: bool = False
     quick_throttle: bool = False
+    air_source: AirSource | None = None
 
     def __post_init__(self):
+        if self.load_fueling and self.air_source is None:
+            object.__setattr__(self, "air_source", AirSource.MAP)
         if (self.duration_ms <= 0 or self.starter_ms < 0 or self.fuel_cut_ms < 0 or
                 self.starter_delay_ms < 0 or
                 (self.ignition_off_ms is not None and
@@ -98,8 +105,11 @@ class Experiment:
         if scenario.rev_demo and set_throttle is None:
             raise ValueError("rev demo requires a plant with throttle control")
         self.engine = engine if engine is not None else Engine(scenario.initial_angle)
-        if scenario.load_fueling and not scenario.rev_demo:
-            raise ValueError("load fueling requires the native rev demo")
+        if scenario.air_source not in (None, AirSource.MAP):
+            raise ValueError("MAF needs a physical sensor driver and transient intake observer")
+        if scenario.air_source is not None and not hasattr(self.engine, "state"):
+            raise ValueError("air sensors require the native gas model")
+        self.air_sensor = MapSensorModel() if scenario.air_source == AirSource.MAP else None
         self.scenario, self.exchange, self.observe = scenario, exchange, observe
         self.set_throttle = set_throttle
         self.throttle: float | None = None
@@ -110,11 +120,15 @@ class Experiment:
                                   "ignition_on", "pump_on", "rail_pressure_kpa")
             if scenario.cam:
                 columns += ("cam", "phase_sync", "ecu_phase_deg")
-            if scenario.rev_demo:
+            if scenario.rev_demo or scenario.air_source is not None:
                 columns += ("map_kpa", "throttle", "crank_net_nm",
                             "spark_lambda_1", "spark_lambda_2", "spark_lambda_3", "spark_lambda_4")
-            if scenario.load_fueling:
+            if scenario.air_source is not None:
                 columns += ("injector_requested_us", "injector_scheduled_us", "injection_limited")
+                columns += ("air_source", "load_adc", "map_voltage_v", "map_sensor_kpa",
+                            "iat_adc", "iat_c", "tps_adc", "tps_sensor", "air_charge_mg",
+                            "cycle_fuel_mg", "target_lambda", "sensor_fault", "manifold_kelvin",
+                            "overrun_cut")
             self.writer.writerow(columns)
         self.first_sync_us: int | None = None
         self.first_phase_sync_us: int | None = None
@@ -145,9 +159,14 @@ class Experiment:
         opening = self.throttle
         if s.rev_demo and t % revs.THROTTLE_UPDATE_US == 0:
             opening = revs.throttle_at(t, s.quick_throttle)
-        manifold_kpa = e.state.manifold_kpa if s.rev_demo else None
-        if s.load_fueling:
-            cmd, self.status = self.exchange(t, ckp, cam, load=LoadSample(manifold_kpa, opening))
+        if self.air_sensor is not None and not s.rev_demo:
+            opening = inputs.throttle if inputs is not None else 0.018
+        manifold_kpa = e.state.manifold_kpa if s.rev_demo or self.air_sensor is not None else None
+        manifold_kelvin = e.state.manifold_kelvin if self.air_sensor is not None else None
+        raw_air = None
+        if self.air_sensor is not None:
+            raw_air = self.air_sensor.sample(t, manifold_kpa, manifold_kelvin, opening)
+            cmd, self.status = self.exchange(t, ckp, cam, sensors=raw_air)
         else:
             cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
         if self.status.phase_d10 is not None and self.first_phase_sync_us is None:
@@ -228,11 +247,17 @@ class Experiment:
             if cam is not None:
                 phase = self.status.phase_d10
                 row += (int(cam), int(phase is not None), "" if phase is None else phase / 10)
-            if s.rev_demo:
+            if s.rev_demo or self.air_sensor is not None:
                 row += (manifold_kpa, opening, *e.combustion_diagnostics())
-            if s.load_fueling:
+            if raw_air is not None:
+                measured = decode_air_sample(raw_air)
                 row += (self.status.injector_requested_us, self.status.injector_scheduled_us,
                         int(self.status.injection_limited))
+                row += (raw_air.source.name.lower(), raw_air.load_adc, adc_voltage(raw_air.load_adc),
+                        measured.manifold_kpa, raw_air.iat_adc, measured.temperature_k - 273.15,
+                        raw_air.tps_adc, measured.throttle, self.status.air_charge_mg,
+                        self.status.cycle_fuel_mg, self.status.target_lambda,
+                        int(self.status.sensor_fault), manifold_kelvin, int(self.status.overrun_cut))
             self.writer.writerow(row)
         if self.observe is not None:
             if not ignition_on:
@@ -244,7 +269,7 @@ class Experiment:
             else:
                 mode = "IGNITION_ON"
             self.observe(StepSignals(pins, self.status, burn, starter, load, self.throttle,
-                                     ignition_on, pump, self.rail_pressure_kpa, mode, cam, ckp))
+                                     ignition_on, pump, self.rail_pressure_kpa, mode, cam, ckp, raw_air))
 
     def summary(self) -> dict:
         summary = dict(profile=NAME, t_us=self.engine.time_us, first_sync_us=self.first_sync_us,
@@ -254,6 +279,9 @@ class Experiment:
         if self.scenario.cam:
             summary.update(first_phase_sync_us=self.first_phase_sync_us,
                            final_phase_sync=self.status.phase_d10 is not None)
+        if self.scenario.air_source is not None:
+            summary.update(air_source=self.scenario.air_source.name.lower(),
+                           final_sensor_fault=self.status.sensor_fault)
         return summary
 
 

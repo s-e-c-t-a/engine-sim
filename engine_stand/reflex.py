@@ -108,7 +108,7 @@ class Reflex:
                 continue
             if angle is not None and cmd is not None and t < cmd.valid_until_us:
                 before_tdc = (tdc - angle) % cycle
-                if before_tdc == 42:
+                if before_tdc == cmd.spark_reference_deg:
                     # Predict spark from a measured tooth BEFORE TDC, not from
                     # the true plant angle. No firmware callback at either edge.
                     delay = (before_tdc - cmd.advance_deg) * self.decoder.period / PITCH
@@ -131,7 +131,7 @@ class Reflex:
 
         if tooth is not None and cmd is not None and t < cmd.valid_until_us:
             phased = cam is not None and cam.phase_synced
-            cycle, advance = (720, 270) if phased else (360, 90)
+            cycle, advance = (720, cmd.sequential_injection_deg) if phased else (360, 90)
             angle = tooth * PITCH + (cam.half * 360 if phased else 0)
             # Setpoints express one revolution's dose. Sequential mode combines
             # two doses, preserving fuel per 720-degree cycle.

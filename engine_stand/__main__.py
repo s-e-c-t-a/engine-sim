@@ -16,6 +16,7 @@ from .native_model import NativeEngine
 from .recording import Recording
 from .rtl_decoder import RtlDecoder
 from .run import Experiment, Scenario, advance
+from .sensors import AirSource
 
 
 @contextmanager
@@ -108,7 +109,10 @@ def main(argv=None) -> int:
         sub.add_argument("--drop-reply", type=int, metavar="SEQ", help="lose one reply to test retries")
     for sub in (start, engine):
         sub.add_argument("--cam", action="store_true", help="enable the synthetic cam sensor and sequential injection")
-        sub.add_argument("--load-fueling", action="store_true", help="send MAP and throttle to the rev demo ECU")
+        sub.add_argument("--load-fueling", action="store_true", help="alias for --air-source map")
+        sub.add_argument("--air-source", choices=("map", "maf"),
+                         help="air-charge sensor; MAP implemented, MAF driver is a future extension")
+        sub.add_argument("--intake-c", type=float, default=25.0, help="outside intake air temperature, Celsius")
         sub.add_argument("--quick-throttle", action="store_true", help="open the rev demo throttle in 0.5 s")
         sub.add_argument("--trace", type=Path, help="write deterministic CSV (overwrites file)")
         sub.add_argument("--native", type=Path, metavar="LIB", help="use built engine-sim-stand library")
@@ -144,24 +148,33 @@ def main(argv=None) -> int:
         parser.error("--record requires --native")
     if args.rev_demo and args.native is None:
         parser.error("--rev-demo requires --native")
-    if (args.load_fueling or args.quick_throttle) and not args.rev_demo:
-        parser.error("load and fast throttle options require --rev-demo")
+    if args.quick_throttle and not args.rev_demo:
+        parser.error("fast throttle requires --rev-demo")
+    air_source = AirSource.MAP if args.load_fueling or args.air_source == "map" else None
+    if args.air_source == "maf":
+        parser.error("MAF requires a physical sensor driver and transient intake observer; use map")
+    if air_source is not None and args.native is None:
+        parser.error("--air-source requires --native")
+    if not math.isfinite(args.intake_c) or not 150 <= args.intake_c + 273.15 <= 500:
+        parser.error("intake temperature must be between 150 and 500 K")
     duration = args.duration_ms if args.duration_ms is not None else (revs.DURATION_MS if args.rev_demo else 5000)
     cut = args.fuel_cut_ms if args.fuel_cut_ms is not None else (revs.FUEL_CUT_MS if args.rev_demo else 3000)
     load = args.load_step_nm if args.load_step_nm is not None else (0.0 if args.rev_demo else 4.0)
     scenario = Scenario(duration, args.starter_ms, cut, args.phase_deg, load, args.rev_demo,
                         args.starter_delay_ms, args.ignition_off_ms, args.cam,
-                        args.load_fueling, args.quick_throttle)
+                        args.load_fueling, args.quick_throttle, air_source)
     service = (start_ecu(args.drop_reply, args.rtl_decoder, rev_demo=args.rev_demo)
                if args.mode == "demo" else nullcontext(args.port))
     with ExitStack() as stack:
         model = stack.enter_context(NativeEngine(args.native, scenario.initial_angle)) if args.native else None
+        if model is not None:
+            model.set_intake_temperature(args.intake_c)
         port = stack.enter_context(service)
-        link = stack.enter_context(wire.Link(port, cam=args.cam, load_fueling=args.load_fueling))
+        link = stack.enter_context(wire.Link(port, cam=args.cam, air_source=air_source))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
         recording = stack.enter_context(Recording(args.record, model)) if args.record and model else None
         run = Experiment(scenario, link.step, trace, engine=model,
-                         set_throttle=model.set_throttle if model and args.rev_demo else None,
+                         set_throttle=model.set_throttle if model and (args.rev_demo or air_source) else None,
                          observe=recording.observe if recording else None)
         wall = time.monotonic()
         if args.interactive:

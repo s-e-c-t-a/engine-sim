@@ -90,6 +90,30 @@ TEST(GasSystemTests, PressureEqualizationEnergyConservation) {
     EXPECT_NEAR(finalSystemEnergy, initialSystemEnergy, 1E-4);
 }
 
+TEST(GasSystemTests, FlowTransportsEnthalpyBetweenFixedVolumes) {
+    GasSystem source, sink;
+    constexpr double temperature = 300.0;
+    source.initialize(2 * units::atm, units::L, temperature);
+    sink.initialize(units::atm, units::L, temperature);
+    const double initialEnergy = source.totalEnergy() + sink.totalEnergy();
+    const double initialSinkEnergy = sink.kineticEnergy();
+    const double initialSinkMoles = sink.n();
+    const double enthalpyPerMol = source.kineticEnergyPerMol() + constants::R * temperature;
+
+    GasSystem::FlowParameters flow{};
+    flow.system_0 = &source;
+    flow.system_1 = &sink;
+    // Zero cross sections disable the separate momentum approximation.
+    flow.direction_x = 1.0;
+    flow.dt = 0.0001;
+    flow.k_flow = GasSystem::k_28inH2O(50);
+    ASSERT_GT(GasSystem::flow(flow), 0);
+
+    EXPECT_NEAR(sink.kineticEnergy() - initialSinkEnergy,
+        (sink.n() - initialSinkMoles) * enthalpyPerMol, 1e-9);
+    EXPECT_NEAR(source.totalEnergy() + sink.totalEnergy(), initialEnergy, 1e-9);
+}
+
 TEST(GasSystemTests, PressureEquilibriumMaxFlow) {
     GasSystem system1, system2;
     system1.initialize(

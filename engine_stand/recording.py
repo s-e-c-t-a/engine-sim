@@ -9,6 +9,8 @@ from .native_model import AUDIO_HZ, NativeEngine
 from .profile import NAME, Outputs
 from .run import StepSignals
 from .strategy import Status
+from .air_charge import decode_air_sample
+from .sensors import adc_voltage
 
 _FRAME_US = 5000
 _AUDIO_BLOCK_US = 100_000
@@ -195,4 +197,16 @@ class Recording:
         })
         if sample.throttle is not None:
             self.frames[-1]["throttle"] = round(sample.throttle, 5)
+        if sample.air_sample is not None:
+            raw, status = sample.air_sample, sample.status
+            measured = decode_air_sample(raw)
+            self.frames[-1].update(
+                air_source=raw.source.name.lower(), map_adc=raw.load_adc,
+                map_v=round(adc_voltage(raw.load_adc), 4),
+                map_sensor=round(measured.manifold_kpa, 2),
+                iat_c=round(measured.temperature_k - 273.15, 2),
+                air_mg=round(status.air_charge_mg, 3),
+                cycle_fuel_mg=round(status.cycle_fuel_mg, 3),
+                target_lambda=status.target_lambda, sensor_fault=status.sensor_fault,
+                overrun_cut=status.overrun_cut)
         self.pending_burn = 0

@@ -56,6 +56,7 @@ canvas { display: block; width: 100%; background: #111922; border-radius: 6px; }
       <label><input id="starter" type="checkbox" disabled> Стартер</label>
       <label><input id="fuel" type="checkbox" checked disabled> Подача топлива</label>
       <label>Нагрузка, Н·м <input id="load_nm" type="number" min="0" max="100" step="0.5" value="3" disabled></label>
+      <label data-air hidden>Дроссель, % <input id="throttle" type="number" min="0" max="100" step="0.1" value="1.8" disabled></label>
     </div>
     <p id="guide">Включите зажигание и стартер, затем пустите время. После запуска снимите стартер.</p>
     <div id="state" role="status">Подключение…</div>
@@ -69,6 +70,11 @@ canvas { display: block; width: 100%; background: #111922; border-radius: 6px; }
     <div><span>Рампа, кПа</span><output id="rail"></output></div>
     <div><span>Топливо, мг</span><output id="dose"></output></div>
     <div><span>ДПКВ</span><output id="sync"></output></div>
+    <div data-air hidden><span>ДАД, кПа</span><output id="mapMeasured"></output></div>
+    <div data-air hidden><span>ДАД, В</span><output id="mapVoltage"></output></div>
+    <div data-air hidden><span>Воздух, °C</span><output id="iat"></output></div>
+    <div data-air hidden><span>Воздух, мг/цикл цилиндра</span><output id="airMass"></output></div>
+    <div data-air hidden><span>Топливо, мг/цикл цилиндра</span><output id="cycleFuel"></output></div>
   </div>
   <div class="visuals">
     <section class="panel">

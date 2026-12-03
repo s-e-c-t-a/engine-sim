@@ -17,6 +17,12 @@ constexpr int maxDwellUs = 5000;
 constexpr double injectorKgPerSecond = 3.2 * units::g / units::sec;
 constexpr double stepSeconds = STAND_STEP_US * 1.0e-6;
 constexpr GasSystem::Mix freshAir{0, 0.79, 0.21};
+constexpr double airMolarMass = (0.79 * 28 + 0.21 * 32) * units::g;
+constexpr double milligram = units::g / 1000;
+
+double airEquivalentMg(double oxygenMoles) {
+    return oxygenMoles / freshAir.p_o2 * airMolarMass / milligram;
+}
 
 double phase(Engine &engine) {
     return engine.getOutputCrankshaft()->getCycleAngle() / units::deg;
@@ -35,6 +41,12 @@ struct EngineStand {
     StandardValvetrain valvetrain;
     std::array<int, cylinders> dwellUs{};
     std::array<double, cylinders> sparkLambda{};
+    std::array<EngineStandCharge, cylinders> sparkCharge{};
+    std::array<double, cylinders> injectedSinceSparkMg{};
+    std::array<bool, cylinders> hasPreviousCompressionSpark{};
+    std::array<EngineStandIntakeClosure, cylinders> openIntake{};
+    std::array<EngineStandIntakeClosure, cylinders> intakeClosure{};
+    std::array<bool, cylinders> intakeWasOpen{};
     double crankNetNm = 0;
     bool initialized = false;
 
@@ -224,6 +236,7 @@ void engine_stand_read_state(EngineStand *stand, EngineStandState *state) {
     state->rpm = engine.getRpm();
     state->manifold_kpa = engine.getManifoldPressure() / units::kPa;
     state->fuel_mg = engine.getTotalFuelMassConsumed() / (units::g / 1000);
+    state->manifold_kelvin = engine.getIntake(0)->m_system.temperature();
     for (int i = 0; i < cylinders; ++i) {
         state->piston_mm[i] = engine.getPiston(i)->relativeY() / units::mm;
         state->cylinder_kpa[i] = engine.getChamber(i)->m_system.pressure() / units::kPa;
@@ -234,9 +247,23 @@ void engine_stand_set_throttle(EngineStand *stand, double opening) {
     stand->engine.setSpeedControl(opening);
 }
 
+int engine_stand_set_intake_temperature(EngineStand *stand, double kelvin) {
+    if (stand == nullptr || !std::isfinite(kelvin) || kelvin < 150 || kelvin > 500) return -1;
+    stand->engine.getIntake(0)->setAirTemperature(kelvin);
+    return 0;
+}
+
 double engine_stand_read_combustion(EngineStand *stand, double lambda[4]) {
     std::copy(stand->sparkLambda.begin(), stand->sparkLambda.end(), lambda);
     return stand->crankNetNm;
+}
+
+void engine_stand_read_charge(EngineStand *stand, EngineStandCharge charge[4]) {
+    std::copy(stand->sparkCharge.begin(), stand->sparkCharge.end(), charge);
+}
+
+void engine_stand_read_intake_closure(EngineStand *stand, EngineStandIntakeClosure closure[4]) {
+    std::copy(stand->intakeClosure.begin(), stand->intakeClosure.end(), closure);
 }
 
 int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
@@ -248,9 +275,14 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
     auto *crank = stand->engine.getOutputCrankshaft();
     const double rpmBefore = stand->engine.getRpm();
     stand->sparkLambda.fill(-1);
+    stand->sparkCharge.fill({-1, -1, -1});
+    const double fuelMolarMass = stand->engine.getFuel()->getMolecularMass();
+    std::array<double, cylinders> oxygenBeforeStep{};
     int lit = 0;
     for (int i = 0; i < cylinders; ++i) {
         const int bit = 1 << i;
+        const auto &gas = stand->engine.getChamber(i)->m_system;
+        oxygenBeforeStep[i] = gas.n_o2();
         bool spark = false;
         int &age = stand->dwellUs[i];
         if (!ignitionOn) {
@@ -264,14 +296,24 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
             age = 0;
         }
         if (spark) {
-            const auto &mix = stand->engine.getChamber(i)->m_system.mix();
+            const auto &mix = gas.mix();
             if (mix.p_fuel > 0) {
                 stand->sparkLambda[i] = mix.p_o2 / (mix.p_fuel * stand->engine.getFuel()->getMolecularAfr());
             }
+            if (std::abs(std::remainder(before - compressionTdc[i], 720.0)) < 90.0) {
+                stand->sparkCharge[i] = {
+                    airEquivalentMg(gas.n_o2()),
+                    gas.n_fuel() * fuelMolarMass / milligram,
+                    stand->hasPreviousCompressionSpark[i] ? stand->injectedSinceSparkMg[i] : -1,
+                };
+                stand->injectedSinceSparkMg[i] = 0;
+                stand->hasPreviousCompressionSpark[i] = true;
+            }
         }
         const double dose = ignitionOn && (injectors & bit)
-            ? (injectorKgPerSecond * stepSeconds) / stand->engine.getFuel()->getMolecularMass()
+            ? (injectorKgPerSecond * stepSeconds) / fuelMolarMass
             : 0.0;
+        stand->injectedSinceSparkMg[i] += dose * fuelMolarMass / milligram;
         if (stand->simulation.applyExternalCombustion(i, spark, dose)) lit |= bit;
     }
 
@@ -286,6 +328,29 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
     sim.endFrame();
 
     const double after = phase(stand->engine);
+    const auto &plenum = stand->engine.getIntake(0)->m_system;
+    for (int i = 0; i < cylinders; ++i) {
+        const auto *chamber = stand->engine.getChamber(i);
+        const bool open = chamber->getCylinderHead()->intakeValveLift(i) > 0;
+        const bool wasOpen = stand->intakeWasOpen[i];
+        auto &sample = stand->openIntake[i];
+        if (open) {
+            const auto &runner = chamber->m_intakeRunnerAndManifold;
+            const auto &gas = chamber->m_system;
+            const double beforeOpenMg = wasOpen ? sample.before_open_mg
+                : airEquivalentMg(oxygenBeforeStep[i]);
+            const double priorFlowMg = wasOpen ? sample.intake_net_mg : 0;
+            sample = {after, plenum.pressure() / units::kPa, plenum.temperature(),
+                runner.pressure() / units::kPa, runner.temperature(),
+                gas.pressure() / units::kPa, gas.temperature(), gas.volume() / units::cc,
+                airEquivalentMg(gas.n_o2()), beforeOpenMg,
+                priorFlowMg + airEquivalentMg(chamber->getLastTimestepIntakeOxygen())};
+        }
+        else if (wasOpen) {
+            stand->intakeClosure[i] = sample;
+        }
+        stand->intakeWasOpen[i] = open;
+    }
     if (!std::isfinite(after) || !std::isfinite(stand->engine.getRpm()) ||
         std::abs(std::remainder(after - before, 720.0)) >= 3.0) {
         return -2; // The 100 us CKP sample must not skip a half-tooth.

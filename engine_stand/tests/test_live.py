@@ -82,6 +82,18 @@ def panel(*flags):
 
 @unittest.skipUnless(_LIB and os.name == "posix", "requires native engine-sim-stand and POSIX signals")
 class LiveAcceptance(unittest.TestCase):
+    def test_map_sensor_readout_and_manual_throttle(self):
+        with panel("--air-source", "map") as browser:
+            browser.post(ignition_on=True, starter=True, steps=1)
+            state = browser.wait(lambda s: not s["busy"] and s["t_us"] == 100)
+            self.assertEqual(state["frame"]["air_source"], "map")
+            self.assertAlmostEqual(state["frame"]["map_sensor"], 101.325, delta=.012)
+            self.assertAlmostEqual(state["frame"]["map_v"], 4.819, delta=.002)
+            browser.post(throttle=.137, steps=100)
+            state = browser.wait(lambda s: not s["busy"] and s["t_us"] == 10_100)
+            self.assertEqual(state["inputs"]["throttle"], .137)
+            self.assertFalse(state["frame"]["sensor_fault"])
+
     def test_manual_steps_crank_run_cut_and_rekey(self):
         with panel() as browser:
             state = browser.get()

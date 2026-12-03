@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const token = document.querySelector('meta[name="stand-token"]').content;
 const motor = $('engine').getContext('2d');
 const scope = $('waves').getContext('2d');
-const manual = ['ignition_on', 'starter', 'fuel', 'load_nm'];
+const manual = ['ignition_on', 'starter', 'fuel', 'load_nm', 'throttle'];
 const lamps = ['#78e2d8', '#a3e984', '#aaa9ff', '#6bcfff'];
 let snapshot = null;
 let posting = false;
@@ -182,6 +182,14 @@ function update(s) {
     $('rpm').value = Math.round(f.rpm);
     $('ecuRpm').value = f.sync ? f.ecu_rpm : '—';
     $('map').value = f.map_kpa.toFixed(1);
+    document.querySelectorAll('[data-air]').forEach(element => { element.hidden = f.air_source == null; });
+    if (f.air_source != null) {
+        $('mapMeasured').value = f.map_sensor.toFixed(2);
+        $('mapVoltage').value = f.map_v.toFixed(3);
+        $('iat').value = f.iat_c.toFixed(1);
+        $('airMass').value = f.air_mg.toFixed(2);
+        $('cycleFuel').value = f.cycle_fuel_mg.toFixed(2);
+    }
     $('rail').value = f.rail_kpa.toFixed(1);
     $('dose').value = f.fuel_mg.toFixed(1);
     $('sync').value = f.sync ? 'Захват' : 'Поиск';
@@ -198,7 +206,7 @@ function update(s) {
         for (const key of manual) {
             const control = $(key);
             if (control.type === 'checkbox') control.checked = s.inputs[key];
-            else if (document.activeElement !== control) control.value = s.inputs[key];
+            else if (document.activeElement !== control) control.value = key === 'throttle' ? 100 * s.inputs[key] : s.inputs[key];
         }
         if (document.activeElement !== $('speed')) $('speed').value = s.speed;
     }
@@ -242,7 +250,8 @@ $('step10').onclick = () => command({steps: 100});
 $('speed').onchange = e => command({speed: e.target.valueAsNumber});
 $('zoom').onchange = () => { if (snapshot) drawWaves(snapshot); };
 for (const key of manual) {
-    $(key).onchange = e => command({[key]: e.target.type === 'checkbox' ? e.target.checked : e.target.valueAsNumber});
+    $(key).onchange = e => command({[key]: e.target.type === 'checkbox' ? e.target.checked :
+                                  e.target.valueAsNumber / (key === 'throttle' ? 100 : 1)});
 }
 $('sound').onclick = async () => {
     try {

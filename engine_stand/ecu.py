@@ -5,21 +5,32 @@ from .profile import Outputs
 from .cam_decoder import CamDecoder
 from .reflex import Reflex
 from . import strategy
+from .air_charge import decode_air_sample
+from .sensors import RawAirSample
 
 
 class Controller:
-    def __init__(self, decoder=None, *, calculate=strategy.calculate):
+    def __init__(self, decoder=None, *, calculate=strategy.calculate,
+                 sensor_decoder=decode_air_sample, enable_overrun_cut=True):
         self.reflex = Reflex(decoder)
         self.cam = CamDecoder()
         self.calculate = calculate
+        self.sensor_decoder = sensor_decoder
+        self.enable_overrun_cut = enable_overrun_cut
+        self.overrun_cut = False
         self.command: strategy.Setpoints | None = None
         self.next_update = 0
 
     def step(self, t_us: int, ckp: bool, cam: bool | None = None, *,
-             load: strategy.LoadSample | None = None, run_strategy: bool = True
+             load: strategy.LoadSample | None = None, sensors: RawAirSample | None = None,
+             run_strategy: bool = True
              ) -> tuple[Outputs, strategy.Status]:
         tooth = self.reflex.decoder.observe(t_us, ckp)
         status = self.reflex.decoder.status(t_us)
+        if sensors is not None:
+            if load is not None:
+                raise ValueError("provide sensor ADC codes or legacy load, not both")
+            load = self.sensor_decoder(sensors, t_us=t_us)
         if load is not None:
             status = replace(status, load=load)
         if cam is not None:
@@ -28,9 +39,20 @@ class Controller:
         if t_us >= self.next_update:
             if run_strategy:
                 self.command = self.calculate(t_us, status)
+                self.overrun_cut = self.enable_overrun_cut and strategy.overrun_cut(
+                    status, self.overrun_cut)
+                if self.overrun_cut:
+                    self.command = replace(self.command, injector_us=0, cycle_fuel_mg=0.0,
+                                           target_lambda=0.0)
             self.next_update = t_us + strategy.UPDATE_US
         pins = self.reflex.drive(t_us, tooth, self.command, self.cam if cam is not None else None)
         status = replace(status, injector_requested_us=self.reflex.injector_requested_us,
                          injector_scheduled_us=self.reflex.injector_scheduled_us,
                          injection_limited=self.reflex.injection_limited)
+        if self.command is not None:
+            status = replace(status, air_charge_mg=self.command.air_charge_mg,
+                             cycle_fuel_mg=self.command.cycle_fuel_mg,
+                             target_lambda=self.command.target_lambda,
+                             sensor_fault=self.command.sensor_fault,
+                             overrun_cut=self.overrun_cut and status.synced)
         return pins, status

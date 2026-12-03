@@ -7,13 +7,26 @@ import sys
 from .profile import Outputs, STEP_US, cam_level, crank_level
 
 AUDIO_HZ = 44100
-_ABI_VERSION = 2
+_ABI_VERSION = 3
 
 
 class State(c.Structure):
     _fields_ = [("phase_degrees", c.c_double), ("rpm", c.c_double),
                 ("manifold_kpa", c.c_double), ("piston_mm", c.c_double * 4),
-                ("cylinder_kpa", c.c_double * 4), ("fuel_mg", c.c_double)]
+                ("cylinder_kpa", c.c_double * 4), ("fuel_mg", c.c_double),
+                ("manifold_kelvin", c.c_double)]
+
+
+class Charge(c.Structure):
+    _fields_ = [("air_equivalent_mg", c.c_double), ("cylinder_fuel_mg", c.c_double),
+                ("injected_fuel_mg", c.c_double)]
+
+
+class IntakeClosure(c.Structure):
+    _fields_ = [(name, c.c_double) for name in (
+        "phase_degrees", "plenum_kpa", "plenum_kelvin", "runner_kpa", "runner_kelvin",
+        "cylinder_kpa", "cylinder_kelvin", "volume_cc", "air_equivalent_mg",
+        "before_open_mg", "intake_net_mg")]
 
 
 class NativeEngine:
@@ -43,6 +56,16 @@ class NativeEngine:
         self.state = State()
         self._pcm = (c.c_int16 * 8192)()
         self._spark_lambda = (c.c_double * 4)()
+        self._spark_charge = (Charge * 4)()
+        self._read_charge = getattr(lib, "engine_stand_read_charge", None)
+        if self._read_charge is not None:
+            self._read_charge.argtypes = [handle, c.POINTER(Charge)]
+            self._read_charge.restype = None
+        self._intake_closure = (IntakeClosure * 4)()
+        self._read_intake_closure = getattr(lib, "engine_stand_read_intake_closure", None)
+        if self._read_intake_closure is not None:
+            self._read_intake_closure.argtypes = [handle, c.POINTER(IntakeClosure)]
+            self._read_intake_closure.restype = None
         self._read_combustion = getattr(lib, "engine_stand_read_combustion", None)
         if self._read_combustion is not None:
             self._read_combustion.argtypes = [handle, c.POINTER(c.c_double)]
@@ -106,6 +129,13 @@ class NativeEngine:
         self.lib.engine_stand_read_state(self._handle, c.byref(self.state))
         return mask
 
+    def set_intake_temperature(self, celsius: float) -> None:
+        setter = self.lib.engine_stand_set_intake_temperature
+        setter.argtypes = [c.c_void_p, c.c_double]
+        setter.restype = c.c_int
+        if setter(self._handle, celsius + 273.15):
+            raise ValueError("intake temperature must be between 150 and 500 K")
+
     def drain_pcm(self) -> bytes:
         """Little-endian signed mono PCM. Call at least every 100 virtual ms."""
         if not self._handle:
@@ -126,3 +156,15 @@ class NativeEngine:
             return ("", "", "", "", "")
         net_nm = self._read_combustion(self._handle, self._spark_lambda)
         return (net_nm, *(value if value >= 0 else "" for value in self._spark_lambda))
+
+    def charge_diagnostics(self) -> tuple[Charge, ...]:
+        if self._read_charge is None:
+            raise RuntimeError("rebuild engine-sim-stand to record cylinder charge")
+        self._read_charge(self._handle, self._spark_charge)
+        return tuple(self._spark_charge)
+
+    def intake_closure_diagnostics(self) -> tuple[IntakeClosure, ...]:
+        if self._read_intake_closure is None:
+            raise RuntimeError("rebuild engine-sim-stand to record intake valve closure")
+        self._read_intake_closure(self._handle, self._intake_closure)
+        return tuple(self._intake_closure)

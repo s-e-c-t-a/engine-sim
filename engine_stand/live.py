@@ -20,13 +20,15 @@ from .profile import NAME, Outputs, STEP_US
 from .run import DriverInputs, Exchange, Experiment, Scenario, StepSignals
 from .strategy import Status
 from .wire import LOOPBACK, Link
+from .air_charge import decode_air_sample
+from .sensors import AirSource, adc_voltage
 
 FRAME_US = 5000
 HISTORY_US = 200_000
 AUDIO_CHUNK_US = 40_000
 MAX_STEP_REQUEST = 20_000
 ASSETS = Path(__file__).parent
-MANUAL_FIELDS = {"ignition_on", "starter", "fuel", "load_nm"}
+MANUAL_FIELDS = {"ignition_on", "starter", "fuel", "load_nm", "throttle"}
 
 
 class LiveRun:
@@ -48,7 +50,8 @@ class LiveRun:
         self._signals = deque([(0, int(engine.ckp))], maxlen=HISTORY_US // STEP_US + 2)
         self._audio: deque[tuple[int, str]] = deque(maxlen=4)
         self._audio_seq = 0
-        self.experiment = Experiment(scenario, exchange, trace, engine=engine, observe=self._observe)
+        self.experiment = Experiment(scenario, exchange, trace, engine=engine, observe=self._observe,
+                                     set_throttle=engine.set_throttle if scenario.air_source else None)
 
     def _observe(self, signals: StepSignals) -> None:
         self._last = signals
@@ -56,7 +59,7 @@ class LiveRun:
 
     def _make_frame(self) -> dict:
         sample, engine, s = self._last, self.engine, self.engine.state
-        return dict(t=engine.time_us, rpm=round(engine.rpm, 1), angle=round(engine.angle % 720, 3),
+        frame = dict(t=engine.time_us, rpm=round(engine.rpm, 1), angle=round(engine.angle % 720, 3),
                     map_kpa=round(s.manifold_kpa, 1), fuel_mg=round(s.fuel_mg, 2),
                     piston_mm=[round(x, 3) for x in s.piston_mm],
                     pressure_kpa=[round(x, 1) for x in s.cylinder_kpa],
@@ -64,6 +67,14 @@ class LiveRun:
                     sync=sample.status.synced, ecu_rpm=sample.status.rpm, starter=sample.starter,
                     ignition_on=sample.ignition_on, pump=sample.pump_on,
                     rail_kpa=round(sample.rail_pressure_kpa, 1), load_nm=sample.load_nm)
+        if sample.air_sample is not None:
+            raw, status = sample.air_sample, sample.status
+            measured = decode_air_sample(raw)
+            frame.update(air_source=raw.source.name.lower(), map_sensor=measured.manifold_kpa,
+                         map_v=adc_voltage(raw.load_adc), iat_c=measured.temperature_k - 273.15,
+                         air_mg=status.air_charge_mg, cycle_fuel_mg=status.cycle_fuel_mg,
+                         sensor_fault=status.sensor_fault)
+        return frame
 
     def _new_pace(self) -> None:
         # Caller owns _cv. No subscriptions participate in pace negotiation.
@@ -77,10 +88,12 @@ class LiveRun:
         manual = data.keys() & MANUAL_FIELDS
         if manual and self.scripted:
             raise ValueError("В автосценарии воздействия заданы заранее")
+        if "throttle" in data and self.experiment.air_sensor is None:
+            raise ValueError("Для управления дросселем включите --air-source map")
         for key in ("ignition_on", "starter", "fuel", "running"):
             if key in data and type(data[key]) is not bool:
                 raise ValueError(f"{key}: ожидается true или false")
-        for key, lo, hi in (("load_nm", 0, 100), ("speed", 1, 100)):
+        for key, lo, hi in (("load_nm", 0, 100), ("speed", 1, 100), ("throttle", 0, 1)):
             if key in data and (type(data[key]) not in (int, float) or not lo <= data[key] <= hi):
                 raise ValueError(f"{key}: допустимо от {lo} до {hi}")
         steps = data.get("steps", 0)
@@ -283,16 +296,18 @@ def main(argv=None) -> int:
     parser.add_argument("--scripted", action="store_true", help="use the same 5-second scenario as demo")
     parser.add_argument("--speed", type=float, default=100, help="initial virtual-time rate (1..100 percent)")
     parser.add_argument("--trace", type=Path, help="write the applied virtual-time trace (overwrites file)")
+    parser.add_argument("--air-source", choices=("map",), help="enable physical MAP/IAT/TPS sensor inputs")
     args = parser.parse_args(argv)
     if not 0 <= args.ui_port <= 65535 or (args.ecu_port is not None and not 1 <= args.ecu_port <= 65535):
         parser.error("invalid port")
     if not 1 <= args.speed <= 100:
         parser.error("speed must be between 1 and 100 percent")
-    scenario = Scenario() if args.scripted else Scenario(duration_ms=3_600_000)
+    scenario = Scenario(duration_ms=5000 if args.scripted else 3_600_000,
+                        air_source=AirSource.MAP if args.air_source else None)
     with ExitStack() as stack:
         engine = stack.enter_context(NativeEngine(args.native, scenario.initial_angle))
         port = args.ecu_port if args.ecu_port is not None else stack.enter_context(start_ecu(None))
-        ecu = stack.enter_context(Link(port))
+        ecu = stack.enter_context(Link(port, air_source=scenario.air_source))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
         run = LiveRun(engine, ecu.step, scenario, trace, scripted=args.scripted, speed=args.speed)
         server = stack.enter_context(PanelServer(args.ui_port, run))

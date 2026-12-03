@@ -22,6 +22,7 @@ Intake::~Intake() {
 }
 
 void Intake::initialize(Parameters &params) {
+    m_airTemperature = params.AirTemperature;
     const double width = std::sqrt(params.CrossSectionArea);
     m_system.initialize(
         units::pressure(1.0, units::atm),
@@ -78,13 +79,13 @@ void Intake::process(double dt, bool premixFuel) {
     flowParams.direction_y = -1.0;
     flowParams.dt = dt;
 
-    m_atmosphere.reset(units::pressure(1.0, units::atm), units::celcius(25.0), mainMix);
+    m_atmosphere.reset(units::pressure(1.0, units::atm), m_airTemperature, mainMix);
     flowParams.system_0 = &m_atmosphere;
     flowParams.system_1 = &m_system;
     flowParams.k_flow = flowAttenuation * m_inputFlowK;
     m_flow = m_system.flow(flowParams);
 
-    m_atmosphere.reset(units::pressure(1.0, units::atm), units::celcius(25.0), idleMix);
+    m_atmosphere.reset(units::pressure(1.0, units::atm), m_airTemperature, idleMix);
     flowParams.system_0 = &m_atmosphere;
     flowParams.system_1 = &m_system;
     flowParams.k_flow = m_idleFlowK;

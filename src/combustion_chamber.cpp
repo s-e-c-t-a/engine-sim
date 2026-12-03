@@ -274,7 +274,9 @@ void CombustionChamber::flow(double dt) {
     flowParams.direction_y = 0.0;
     flowParams.system_0 = &m_intakeRunnerAndManifold;
     flowParams.system_1 = &m_system;
+    const double oxygenBeforeIntake = m_system.n_o2();
     const double intakeFlow = GasSystem::flow(flowParams);
+    m_lastTimestepIntakeOxygen += m_system.n_o2() - oxygenBeforeIntake;
 
     m_intakeRunnerAndManifold.dissipateExcessVelocity();
     m_system.dissipateExcessVelocity();

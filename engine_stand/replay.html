@@ -30,12 +30,10 @@ a { color: #79e1d7; }
 <main>
   <div class="badge">ENGINE STAND · MTR1 · OFFLINE REPLAY</div>
   <h1>Запись работы двигателя</h1>
-  <p>Поршни и давление из ядра engine-sim. ЭБУ — отдельный Python-процесс по UDP.<br>
+  <p>Поршни и давление из ядра engine-sim. ЭБУ управляет катушками и форсунками по сигналам датчиков.<br>
      <code id="profile"></code> · тестовый профиль, не калибровка ВАЗ-21126.<br>
-     Насос сначала качает без прокрутки, затем выключается и включается снова со стартером на 2,5 с.<br>
-     После запуска двигатель держит холостой ход 2 с, затем следуют прежние ступени набора оборотов.<br>
-     На 22 с питание зажигания отключается: выходы катушек и форсунок обрываются, двигатель останавливается по инерции.<br>
-     В WAV добавлены три слоя звука насоса и отдельный звук стартера. Давление рампы — тестовая модель, пока не влияющая на дозу впрыска.</p>
+     Показания ДАД и температуры, если включены в опыте, проходят через модель датчиков и АЦП.<br>
+     В WAV добавлены звуки насоса и стартера. Давление рампы пока не влияет на дозу впрыска.</p>
   <div class="readouts">
     <div><span>Время, с</span><output id="time"></output></div>
     <div><span>Коленвал, об/мин</span><output id="rpm"></output></div>
@@ -46,6 +44,14 @@ a { color: #79e1d7; }
     <div><span>Режим стенда</span><output id="engineMode"></output></div>
     <div><span>Бензонасос</span><output id="pump"></output></div>
     <div><span>Рампа, кПа</span><output id="rail"></output></div>
+    <div data-air hidden><span>ДАД, кПа</span><output id="mapMeasured"></output></div>
+    <div data-air hidden><span>ДАД, В</span><output id="mapVoltage"></output></div>
+    <div data-air hidden><span>АЦП ДАД</span><output id="mapAdc"></output></div>
+    <div data-air hidden><span>Воздух, °C</span><output id="iat"></output></div>
+    <div data-air hidden><span>Воздух, мг/цикл цилиндра</span><output id="airMass"></output></div>
+    <div data-air hidden><span>Топливо, мг/цикл цилиндра</span><output id="cycleFuel"></output></div>
+    <div data-air hidden><span>Датчики нагрузки</span><output id="sensorState"></output></div>
+    <div data-air hidden><span>Отсечка на сбросе газа</span><output id="overrunCut"></output></div>
   </div>
   <canvas id="engine" width="900" height="335" aria-label="Разрез и состояние четырёх цилиндров"></canvas>
   <div class="controls">
@@ -90,6 +96,8 @@ const byId = id => document.getElementById(id);
 const {profile, frames, signals: signalEvents = [], ckp: ckpEdges = []} =
     JSON.parse(byId('recording').textContent);
 const hasCam = signalEvents.some(event => event[8] != null);
+const hasAir = frames.some(frame => frame.air_source != null);
+document.querySelectorAll('[data-air]').forEach(element => { element.hidden = !hasAir; });
 const firstPhaseSync = signalEvents.find(event => event[9] === true);
 const audio = byId('audio');
 const engine = byId('engine');
@@ -146,6 +154,16 @@ function drawFrame(f, us) {
     byId('engineMode').value = ({OFF: 'ВЫКЛ', IGNITION_ON: 'ЗАЖИГАНИЕ', STARTING: 'ПУСК', RUNNING: 'РАБОТА', IGNITION_OFF: 'ЗАЖИГАНИЕ ВЫКЛ'})[f.mode] || f.mode;
     byId('pump').value = f.pump ? 'ВКЛ' : 'ВЫКЛ';
     byId('rail').value = `${(f.rail_kpa ?? 0).toFixed(1)}`;
+    if (hasAir) {
+        byId('mapMeasured').value = f.map_sensor?.toFixed(2) ?? '—';
+        byId('mapVoltage').value = f.map_v?.toFixed(3) ?? '—';
+        byId('mapAdc').value = f.map_adc ?? '—';
+        byId('iat').value = f.iat_c?.toFixed(1) ?? '—';
+        byId('airMass').value = f.air_mg?.toFixed(2) ?? '—';
+        byId('cycleFuel').value = f.cycle_fuel_mg?.toFixed(2) ?? '—';
+        byId('sensorState').value = f.air_source == null ? '—' : f.sensor_fault ? 'Ошибка' : 'ДАД · исправны';
+        byId('overrunCut').value = f.overrun_cut == null ? '—' : f.overrun_cut ? 'Активна' : 'Нет';
+    }
     ctx.clearRect(0, 0, engine.width, engine.height);
     ctx.font = '15px system-ui';
     ctx.fillStyle = '#bfcfdd';
@@ -220,6 +238,11 @@ function drawSignals(us) {
         ] : []),
         {label: 'Стартер', color: '#f08c74', eventIndex: 1, type: 'event'},
         {label: 'Дроссель', color: '#64cfca', eventIndex: 2, type: 'eventAnalog'},
+        ...(hasAir ? [
+            {label: 'ДАД · 0–110 кПа', color: '#72b7ff', value: frame => (frame.map_sensor ?? 0) / 110, type: 'analog'},
+            {label: 'Воздух · 0–600 мг/цикл', color: '#79e1d7', value: frame => (frame.air_mg ?? 0) / 600, type: 'analog'},
+            {label: 'Топливо · 0–50 мг/цикл', color: '#f0a8ff', value: frame => (frame.cycle_fuel_mg ?? 0) / 50, type: 'analog'},
+        ] : []),
         {label: 'Зажигание', color: '#ffe082', eventIndex: 5, type: 'event'},
         {label: 'Режим стенда · состояния в readout', color: '#f0a8ff', eventIndex: 7, type: 'eventMode'},
         {label: 'Бензонасос', color: '#ff9e64', eventIndex: 6, type: 'event'},

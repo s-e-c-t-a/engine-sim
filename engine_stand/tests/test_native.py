@@ -21,6 +21,41 @@ _LIB = os.environ.get("STAND_NATIVE_LIB")
 
 @unittest.skipUnless(_LIB, "set STAND_NATIVE_LIB to the built engine-sim-stand library")
 class NativeAcceptance(unittest.TestCase):
+    def test_outside_air_temperature_changes_physical_plenum_temperature(self):
+        assert _LIB is not None
+        temperatures = []
+        for celsius in (10, 60):
+            with NativeEngine(Path(_LIB), 0) as engine:
+                engine.set_intake_temperature(celsius)
+                for _ in range(5000):
+                    engine.advance(Outputs(), True, 3)
+                temperatures.append(engine.state.manifold_kelvin)
+        self.assertGreater(temperatures[1] - temperatures[0], 10)
+
+    def test_map_sensor_udp_cam_and_retry_are_deterministic(self):
+        assert _LIB is not None
+        with tempfile.TemporaryDirectory() as d:
+            first, retry = Path(d) / "map.csv", Path(d) / "map-retry.csv"
+            flags = ("--native", _LIB, "--air-source", "map", "--cam",
+                     "--duration-ms", "7000", "--fuel-cut-ms", "5000", "--load-step-nm", "0")
+            baseline = demo(*flags, "--trace", str(first))
+            repeated = demo(*flags, "--trace", str(retry), "--drop-reply", "12001")
+            self.assertEqual(first.read_bytes(), retry.read_bytes())
+            summary = json.loads(baseline.stdout)
+            self.assertEqual(summary, json.loads(repeated.stdout))
+            self.assertEqual(summary["air_source"], "map")
+            self.assertFalse(summary["final_sensor_fault"])
+            self.assertGreater(summary["rpm_fuel_cut"], 1000)
+            self.assertLess(summary["first_phase_sync_us"], 1_500_000)
+            self.assertGreater(summary["unassisted_burns"], 100)
+            import csv
+            with first.open() as stream:
+                rows = csv.DictReader(stream)
+                row = next(rows)
+                # KOEO pressure reaches the ECU through a real voltage/code conversion.
+                self.assertEqual(row["load_adc"], "3947")
+                self.assertAlmostEqual(float(row["map_sensor_kpa"]), 101.325, delta=.012)
+
     def test_rev_demo_reaches_both_plateaus_and_returns_to_idle(self):
         assert _LIB is not None
         scenario = Scenario(duration_ms=revs.DURATION_MS, fuel_cut_ms=revs.FUEL_CUT_MS,

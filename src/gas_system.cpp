@@ -395,8 +395,11 @@ double GasSystem::flow(const FlowParameters &params) {
         source->m_chokedFlowLimit,
         source->m_chokedFlowFactorCached);
 
-    const double maxFlow = source->pressureEquilibriumMaxFlow(sink);
-    flow = clamp(flow, 0.0, 0.9 * source->n());
+    // A stream crossing a control-volume boundary carries enthalpy: its
+    // internal energy plus the work done by the upstream pressure.
+    const double enthalpyPerMol = source->kineticEnergyPerMol()
+        + constants::R * source->temperature();
+    flow = clamp(flow, 0.0, 0.9 * source->n() / source->heatCapacityRatio());
 
     const double fraction = flow / source->n();
     const double fractionVolume = fraction * source->volume();
@@ -412,9 +415,8 @@ double GasSystem::flow(const FlowParameters &params) {
 
         const double s0 = source->totalEnergy() + sink->totalEnergy();
 
-        const double E_k_per_mol = source->kineticEnergyPerMol();
-        sink->gainN(flow, E_k_per_mol, source->mix());
-        source->loseN(flow, E_k_per_mol);
+        sink->gainN(flow, enthalpyPerMol, source->mix());
+        source->loseN(flow, enthalpyPerMol);
 
         const double s1 = source->totalEnergy() + sink->totalEnergy();
 

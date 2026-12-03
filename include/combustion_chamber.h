@@ -75,8 +75,12 @@ class CombustionChamber : public atg_scs::ForceGenerator {
         void resetLastTimestepExhaustFlow() { m_lastTimestepTotalExhaustFlow = 0; }
         double getLastTimestepExhaustFlow() const { return m_lastTimestepTotalExhaustFlow; }
 
-        void resetLastTimestepIntakeFlow() { m_lastTimestepTotalIntakeFlow = 0; }
+        void resetLastTimestepIntakeFlow() {
+            m_lastTimestepTotalIntakeFlow = 0;
+            m_lastTimestepIntakeOxygen = 0;
+        }
         double getLastTimestepIntakeFlow() const { return m_lastTimestepTotalIntakeFlow; }
+        double getLastTimestepIntakeOxygen() const { return m_lastTimestepIntakeOxygen; }
 
         Function *m_meanPistonSpeedToTurbulence;
         GasSystem m_system;
@@ -104,6 +108,7 @@ class CombustionChamber : public atg_scs::ForceGenerator {
 
         double m_lastTimestepTotalExhaustFlow;
         double m_lastTimestepTotalIntakeFlow;
+        double m_lastTimestepIntakeOxygen = 0;
         double m_exhaustFlow;
 
         double m_crankcasePressure;
