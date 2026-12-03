@@ -11,14 +11,18 @@ import sys
 import time
 
 from . import wire
+from .ecu import Controller
 from .native_model import NativeEngine
 from .recording import Recording
+from .rtl_decoder import RtlDecoder
 from .run import Experiment, Scenario, advance
 
 
 @contextmanager
-def start_ecu(drop_reply: int | None):
+def start_ecu(drop_reply: int | None, rtl_decoder: Path | None = None):
     cmd = [sys.executable, "-m", "engine_stand", "ecu", "--port", "0"]
+    if rtl_decoder is not None:
+        cmd += ["--rtl-decoder", str(rtl_decoder)]
     if drop_reply is not None:
         cmd += ["--drop-reply", str(drop_reply)]
     # Ctrl+C at the engine debugger must not kill the ECU while paused.
@@ -94,6 +98,8 @@ def main(argv=None) -> int:
     engine = subs.add_parser("engine", help="run engine against a separately started ECU")
     engine.add_argument("--port", type=int, default=wire.DEFAULT_PORT)
     for sub in (ecu, start):
+        sub.add_argument("--rtl-decoder", type=Path, metavar="LIB",
+                         help="decode the test 60-2 wheel with the Verilator shared library")
         sub.add_argument("--drop-reply", type=int, metavar="SEQ", help="lose one reply to test retries")
     for sub in (start, engine):
         sub.add_argument("--trace", type=Path, help="write deterministic CSV (overwrites file)")
@@ -114,7 +120,9 @@ def main(argv=None) -> int:
     if getattr(args, "drop_reply", None) is not None and args.drop_reply < 0:
         parser.error("sequence must be nonnegative")
     if args.mode == "ecu":
-        wire.serve(args.port, args.drop_reply)
+        decoder_context = RtlDecoder(args.rtl_decoder) if args.rtl_decoder else nullcontext()
+        with decoder_context as decoder:
+            wire.serve(args.port, args.drop_reply, controller=Controller(decoder))
         return 0
 
     if not math.isfinite(args.speed) or args.speed < 0:
@@ -122,7 +130,7 @@ def main(argv=None) -> int:
     if args.record and args.native is None:
         parser.error("--record requires --native")
     scenario = Scenario(args.duration_ms, args.starter_ms, args.fuel_cut_ms, args.phase_deg, args.load_step_nm)
-    service = start_ecu(args.drop_reply) if args.mode == "demo" else nullcontext(args.port)
+    service = start_ecu(args.drop_reply, args.rtl_decoder) if args.mode == "demo" else nullcontext(args.port)
     with ExitStack() as stack:
         model = stack.enter_context(NativeEngine(args.native, scenario.initial_angle)) if args.native else None
         port = stack.enter_context(service)
@@ -137,6 +145,8 @@ def main(argv=None) -> int:
             advance(run, run.remaining, args.speed)
         elapsed = time.monotonic() - wall
         result = run.summary()
+        if args.mode == "demo" and args.rtl_decoder:
+            result["ckp_decoder"] = "verilator"
         if model is not None:
             result.update(backend="engine-sim", fuel_mg=model.state.fuel_mg)
     print(json.dumps(result))

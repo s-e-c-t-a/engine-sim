@@ -3,6 +3,14 @@ from .profile import MISSING, Outputs, PAIRS, PITCH, PRESENT, SLOTS, STEP_US
 from .strategy import Setpoints, Status
 
 
+def locked_status(slot: int, period_us: float, elapsed_us: int) -> Status:
+    """Interpolate diagnostics between decoded teeth of the test wheel."""
+    limit = MISSING + 1 if slot == PRESENT - 1 else 1
+    fraction = min(elapsed_us / period_us, limit)
+    return Status(True, round(60e6 / (SLOTS * period_us)),
+                  int(10 * PITCH * (slot + fraction)) % 3600)
+
+
 class Decoder:
     def __init__(self):
         self.level: bool | None = None
@@ -54,10 +62,7 @@ class Decoder:
     def status(self, t: int) -> Status:
         if not self.synced or self.last_rise is None or self.slot is None:
             return Status(False, 0, 0)
-        limit = MISSING + 1 if self.slot == PRESENT - 1 else 1
-        fraction = min((t - self.last_rise) / self.period, limit)
-        return Status(True, round(60e6 / (SLOTS * self.period)),
-                      int(10 * PITCH * (self.slot + fraction)) % 3600)
+        return locked_status(self.slot, self.period, t - self.last_rise)
 
 
 class PinTimer:
@@ -82,8 +87,8 @@ class Reflex:
     MAX_DWELL_US = 4000
     MAX_INJECT_US = 4000
 
-    def __init__(self):
-        self.decoder = Decoder()
+    def __init__(self, decoder=None):
+        self.decoder = Decoder() if decoder is None else decoder
         self.coils = [PinTimer() for _ in PAIRS]
         self.injectors = [PinTimer() for _ in PAIRS]
 

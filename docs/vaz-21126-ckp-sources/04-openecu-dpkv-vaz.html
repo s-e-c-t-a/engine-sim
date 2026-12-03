@@ -1,0 +1,506 @@
+<!doctype html>
+<!--[if lt IE 7]>
+<html class="no-js ie6 oldie" lang="ru">
+<![endif]--><!--[if IE 7]>
+<html class="no-js ie7 oldie" lang="ru">
+<![endif]--><!--[if IE 8]>
+<html class="no-js ie8 oldie" lang="ru">
+<![endif]--><!--[if gt IE 8]><!-->
+<html class="no-js" lang="ru">
+<!--<![endif]-->
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<title>Диагностика датчика положения коленчатого вала (на примере ВАЗ 2108-2115) / ВАЗ ГАЗ ЗАЗ - Диагностика авто и ремонт электроники / OpenECU - Блог автомобильной электроники</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="description" content="Диагностика датчика положения коленчатого вала (на примере ВАЗ 2108-2115). ДПКВ (Датчик положения коленчатого вала). Синхронизация. Задающий диск. ЭБУ, установленный на инжекторных авто, управляя датчиками и исполнительными механизмами, для правильной">
+<meta name="keywords" content="Диагностика датчика положения коленчатого вала (на примере ВАЗ 2108-2115), Диагностика датчиков ВАЗ,датчик положения коленвала,синхронизация ваз">
+<link rel='stylesheet' type='text/css' href='https://openecu.net/templates/cache/synio/A.54ddf2ab006511bdad712da9ba245f50.css.pagespeed.cf.gyf1yTecdI.css'/>
+<link href='https://fonts.googleapis.com/css?family=PT+Sans:400,700&subset=latin,cyrillic' rel='stylesheet' type='text/css'>
+<link href="https://openecu.net/templates/skin/synio/images/favicon.ico?v1" rel="shortcut icon"/>
+<link rel="search" type="application/opensearchdescription+xml" href="https://openecu.net/search/opensearch/" title="OpenECU - Блог автомобильной электроники"/>
+<link rel="alternate" type="application/rss+xml" href="https://openecu.net/rss/comments/175/" title="Диагностика датчика положения коленчатого вала (на примере ВАЗ 2108-2115)">
+<link rel="canonical" href="https://openecu.net/blog/VAZ_GAZ_ZAZ/175.html"/>
+<script type="text/javascript">var DIR_WEB_ROOT='https://openecu.net';var DIR_STATIC_SKIN='https://openecu.net/templates/skin/synio';var DIR_ROOT_ENGINE_LIB='https://openecu.net/engine/lib';var LIVESTREET_SECURITY_KEY='6f35be6f9a149e1bdc73069776c08dda';var SESSION_ID='rko3irr98a46qas1djubndi7k2';var BLOG_USE_TINYMCE='1';var TINYMCE_LANG='en';TINYMCE_LANG='ru';var aRouter=new Array();aRouter['error']='https://openecu.net/error/';aRouter['registration']='https://openecu.net/registration/';aRouter['profile']='https://openecu.net/profile/';aRouter['my']='https://openecu.net/my/';aRouter['blog']='https://openecu.net/blog/';aRouter['personal_blog']='https://openecu.net/personal_blog/';aRouter['index']='https://openecu.net/index/';aRouter['topic']='https://openecu.net/topic/';aRouter['login']='https://openecu.net/login/';aRouter['people']='https://openecu.net/people/';aRouter['settings']='https://openecu.net/settings/';aRouter['tag']='https://openecu.net/tag/';aRouter['talk']='https://openecu.net/talk/';aRouter['comments']='https://openecu.net/comments/';aRouter['rss']='https://openecu.net/rss/';aRouter['link']='https://openecu.net/link/';aRouter['question']='https://openecu.net/question/';aRouter['blogs']='https://openecu.net/blogs/';aRouter['search']='https://openecu.net/search/';aRouter['admin']='https://openecu.net/admin/';aRouter['ajax']='https://openecu.net/ajax/';aRouter['feed']='https://openecu.net/feed/';aRouter['stream']='https://openecu.net/stream/';aRouter['photoset']='https://openecu.net/photoset/';aRouter['subscribe']='https://openecu.net/subscribe/';aRouter['language']='https://openecu.net/language/';aRouter['banneroid']='https://openecu.net/banneroid/';aRouter['configengine']='https://openecu.net/configengine/';aRouter['mainpreview']='https://openecu.net/mainpreview/';aRouter['webcode']='https://openecu.net/webcode/';aRouter['sitemap']='https://openecu.net/sitemap/';</script>
+<script type='text/javascript' src='https://openecu.net/templates/cache/synio/4a05d9163ac1ef351c90f6bae2419884.js'></script>
+<!--[if lt IE 9]><script type='text/javascript' src='https://openecu.net/engine/lib/external/html5shiv.js'></script><![endif]-->
+<script type='text/javascript' src='http://yandex.st/share/share.js'></script>
+<script type="text/javascript">var tinyMCE=false;ls.lang.load({"blog_join":"\u0427\u0438\u0442\u0430\u0442\u044c","blog_leave":"\u041d\u0435 \u0447\u0438\u0442\u0430\u0442\u044c"});ls.registry.set('comment_max_tree',5);ls.registry.set('block_stream_show_tip',true);</script>
+<style>#container{width:976px}</style>
+<script type="text/javascript">var LS_ROUTER_ACTION='blog';var LS_ROUTER_EVENT='VAZ_GAZ_ZAZ';</script>
+</head>
+<body class=" ls-user-role-guest ls-user-role-not-admin width-fixed">
+<div class="modal modal-login" id="window_login_form">
+<header class="modal-header">
+<a href="#" class="close jqmClose"></a>
+</header>
+<script type="text/javascript">jQuery(function($){$('#popup-login-form').bind('submit',function(){ls.user.login('popup-login-form');return false;});$('#popup-login-form-submit').attr('disabled',false);});</script>
+<div class="modal-content">
+<ul class="nav nav-pills nav-pills-tabs">
+<li class="active js-block-popup-login-item" data-type="login"><a href="#">Войти</a></li>
+<li><a href="https://openecu.net/registration/">Регистрация</a></li>
+<li class="js-block-popup-login-item" data-type="reminder"><a href="#">Восстановление пароля</a></li>
+</ul>
+<div class="tab-content js-block-popup-login-content" data-type="login">
+<form action="https://openecu.net/login/" method="post" id="popup-login-form">
+<p><input type="text" name="login" id="popup-login" placeholder="Логин или эл. почта" class="input-text input-width-full"></p>
+<p><input type="password" name="password" id="popup-password" placeholder="Пароль" class="input-text input-width-300" style="width: 322px">
+<button type="submit" name="submit_login" class="button button-primary" id="popup-login-form-submit" disabled="disabled">Войти</button></p>
+<label class="remember-label"><input type="checkbox" name="remember" class="input-checkbox" checked /> Запомнить меня</label>
+<small class="validate-error-hide validate-error-login"></small>
+<input type="hidden" name="return-path" value="https://openecu.net/blog/VAZ_GAZ_ZAZ/175.html">
+</form>
+</div>
+<div data-type="reminder" class="tab-content js-block-popup-login-content" style="display:none;">
+<script type="text/javascript">jQuery(document).ready(function($){$('#popup-reminder-form').bind('submit',function(){ls.user.reminder('popup-reminder-form');return false;});$('#popup-reminder-form-submit').attr('disabled',false);});</script>
+<form action="https://openecu.net/login/reminder/" method="POST" id="popup-reminder-form">
+<p>
+<input type="text" name="mail" placeholder="Ваш e-mail" id="popup-reminder-mail" class="input-text input-width-300"/>
+<small class="validate-error-hide validate-error-reminder"></small></p>
+<button type="submit" name="submit_reminder" class="button button-primary" id="popup-reminder-form-submit" disabled="disabled">Получить ссылку на изменение пароля</button>
+</form>
+</div>
+</div>
+</div>
+<div id="header-back"></div>
+<div id="container" class="">
+<header id="header" role="banner">	<h1 class="site-name"><a href="https://openecu.net">OpenECU - Блог автомобильной электроники</a></h1><ul class="nav nav-main" id="nav-main"><li class="active"><a href="https://openecu.net">Топики</a><i></i></li><li><a href="https://openecu.net/blogs/">Блоги</a><i></i></li><li><a href="https://openecu.net/people/">Люди</a><i></i></li><li><a href="https://openecu.net/stream/">Активность</a><i></i></li> <li class="nav-main-more"><a href="#" id="dropdown-mainmenu-trigger" onclick="return false">еще</a></li></ul><ul class="dropdown-nav-main dropdown-menu" id="dropdown-mainmenu-menu"></ul>	<ul class="auth"> <li><a href="https://openecu.net/registration/" class="js-registration-form-show">Зарегистрироваться</a></li><li><a href="https://openecu.net/login/" class="js-login-form-show sign-in">Войти</a></li></ul>	</header>
+<nav id="nav"><ul class="nav nav-menu"><li><a href="https://openecu.net/">Все</a></li><li class="active"><a href="https://openecu.net/blog/">Коллективные</a></li><li><a href="https://openecu.net/personal_blog/">Персональные</a></li></ul><div class="search-header"><div class="search-header-show" id="search-header-show"><i class="icon-synio-search"></i> <a href="#" class="link-dotted">Найти</a></div><form class="search-header-form" id="search-header-form" action="https://openecu.net/search/topics/" style="display: none"><input type="text" placeholder="Поиск" maxlength="255" name="q" class="input-text"><input type="submit" value="" title="Найти" class="input-submit"></form></div></nav>
+<div id="wrapper" class="
+">
+<aside id="sidebar">	<section class="block block-type-blog">
+<header class="block-header">
+<h3><a href="https://openecu.net/blog/VAZ_GAZ_ZAZ/">ВАЗ ГАЗ ЗАЗ - Диагностика авто и ремонт электроники</a></h3>
+</header>
+<div class="block-content">
+<span id="blog_user_count_16">3</span> читателя<br/>
+39 топиков
+</div>
+<footer>
+<a href="https://openecu.net/rss/blog/VAZ_GAZ_ZAZ/" class="rss">RSS</a>
+</footer>
+</section>
+<section class="block block-type-stream">
+<header class="block-header sep">
+<h3><a href="https://openecu.net/comments/" title="Весь эфир">Прямой эфир</a></h3>
+<div class="block-update js-block-stream-update"></div>
+<ul class="nav nav-pills js-block-stream-nav">
+<li class="active js-block-stream-item" data-type="comment"><a href="#">Комментарии</a></li>
+<li class="js-block-stream-item" data-type="topic"><a href="#">Публикации</a></li>
+</ul>
+<ul class="nav nav-pills js-block-stream-dropdown" style="display: none;">
+<li class="dropdown active js-block-stream-dropdown-trigger"><a href="#">Комментарии</a> <i class="icon-synio-arrows"></i>
+<ul class="dropdown-menu js-block-stream-dropdown-items">
+<li class="active js-block-stream-item" data-type="comment"><a href="#">Комментарии</a></li>
+<li class="js-block-stream-item" data-type="topic"><a href="#">Публикации</a></li>
+</ul>
+</li>
+</ul>
+</header>
+<div class="block-content">
+<div class="js-block-stream-content">
+<ul class="latest-list">
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-04-19T08:57:27+03:00" title="19 апреля 2021, 08:57">
+19 апреля 2021, 08:57
+</time>
+</p>
+<a href="https://openecu.net/blog/Porsche-diagnostic-repair-programs/2552.html#comment156" class="stream-topic">Porsche Piwis 3 40.000</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-04-02T22:04:56+03:00" title="2 апреля 2021, 22:04">
+2 апреля 2021, 22:04
+</time>
+</p>
+<a href="https://openecu.net/blog/2541.html#comment155" class="stream-topic">Cummins Insite 8.6 Pro level + Fleet calibration + Zapit Password</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-04-02T22:04:52+03:00" title="2 апреля 2021, 22:04">
+2 апреля 2021, 22:04
+</time>
+</p>
+<a href="https://openecu.net/blog/2542.html#comment154" class="stream-topic">Xentry OpenShell 03.2021</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-04-02T22:04:48+03:00" title="2 апреля 2021, 22:04">
+2 апреля 2021, 22:04
+</time>
+</p>
+<a href="https://openecu.net/blog/2543.html#comment153" class="stream-topic">Cummins Calterm 3.12 + Metafles</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-04-02T22:04:47+03:00" title="2 апреля 2021, 22:04">
+2 апреля 2021, 22:04
+</time>
+</p>
+<a href="https://openecu.net/blog/2544.html#comment152" class="stream-topic">IVECO EASY 14.1</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-04-02T22:04:38+03:00" title="2 апреля 2021, 22:04">
+2 апреля 2021, 22:04
+</time>
+</p>
+<a href="https://openecu.net/blog/2540.html#comment151" class="stream-topic">Diagbox 9.96 для PSA Peugeot, Citroen, Opel</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp 
+ ">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-03-15T12:11:27+03:00" title="15 марта 2021, 12:11">
+15 марта 2021, 12:11
+</time>
+</p>
+<a href="https://openecu.net/blog/BMW/2534.html#comment150" class="stream-topic">BMW E-Sys 3.27 Launcher Pro 2.8</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="https://wa.me/380980334000 Have questions? Write to me on WhatsApp">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2021-03-15T11:35:04+03:00" title="15 марта 2021, 11:35">
+15 марта 2021, 11:35
+</time>
+</p>
+<a href="https://openecu.net/blog/Porsche-diagnostic-repair-programs/2533.html#comment149" class="stream-topic">Porsche Piwis 38.250 + 38.900 for VAS6154 clone</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-12-28T17:48:21+03:00" title="28 декабря 2020, 17:48">
+28 декабря 2020, 17:48
+</time>
+</p>
+<a href="https://openecu.net/blog/VAG/2519.html#comment148" class="stream-topic">Как адаптировать коробку DSG 7 0CW с помощью ODIS Service</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-11-28T19:35:40+03:00" title="28 ноября 2020, 19:35">
+28 ноября 2020, 19:35
+</time>
+</p>
+<a href="https://openecu.net/blog/Porsche-diagnostic-repair-programs/2512.html#comment147" class="stream-topic">Porsche Piwis 38.200 38.400 39.500 39.700 39.800 Зачем нужны, отличия, какие рекомендуем</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-10-25T10:57:04+03:00" title="25 октября 2020, 10:57">
+25 октября 2020, 10:57
+</time>
+</p>
+<a href="https://openecu.net/blog/Porsche-diagnostic-repair-programs/2509.html#comment146" class="stream-topic">Porsche Piwis 39.700 + VAS 6154 clone. Acronis image</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-10-16T12:04:45+03:00" title="16 октября 2020, 12:04">
+16 октября 2020, 12:04
+</time>
+</p>
+<a href="https://openecu.net/blog/BMW/2507.html#comment145" class="stream-topic">BMW Acronis 08.2020 образ с набором программ для автосервиса BMW</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-10-08T13:20:44+03:00" title="8 октября 2020, 13:20">
+8 октября 2020, 13:20
+</time>
+</p>
+<a href="https://openecu.net/blog/BMW/2504.html#comment144" class="stream-topic">Как обновить прошивку firmware update BMW ICOM / ICOM Next</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-10-01T14:25:40+03:00" title="1 октября 2020, 14:25">
+1 октября 2020, 14:25
+</time>
+</p>
+<a href="https://openecu.net/blog/2503.html#comment143" class="stream-topic">Mercedes Acronis образ 09.2020 Medium (для HDD / SSD 240 Gb)</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-09-17T17:30:24+03:00" title="17 сентября 2020, 17:30">
+17 сентября 2020, 17:30
+</time>
+</p>
+<a href="https://openecu.net/blog/2501.html#comment142" class="stream-topic">Mercedes Acronis image 09.2020 Full (для 480 Gb SSD). Новая сборка для автосервиса Мерседес</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="wa.me/380980334000  Have questions? Write to me on WhatsApp.">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-09-15T15:39:20+03:00" title="15 сентября 2020, 15:39">
+15 сентября 2020, 15:39
+</time>
+</p>
+<a href="https://openecu.net/blog/2500.html#comment141" class="stream-topic">Mercedes Xentry 09.2020 Acronis image Lite version (for 120 Gb HDD). For online coding</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-09-10T18:54:28+03:00" title="10 сентября 2020, 18:54">
+10 сентября 2020, 18:54
+</time>
+</p>
+<a href="https://openecu.net/blog/2499.html#comment140" class="stream-topic">Обновить Mercedes WIS 2020. Исправить EPC &quot;Отсутствуют права на чтение карты данных&quot;</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-09-03T16:01:41+03:00" title="3 сентября 2020, 16:01">
+3 сентября 2020, 16:01
+</time>
+</p>
+<a href="https://openecu.net/blog/VAG/2498.html#comment139" class="stream-topic">Инструкция - Как удалить старую версию VAG ODIS Service, Engineering</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-08-20T14:08:33+03:00" title="20 августа 2020, 14:08">
+20 августа 2020, 14:08
+</time>
+</p>
+<a href="https://openecu.net/blog/VAG/2496.html#comment138" class="stream-topic">VAG Acronis образ в автосервис - Что в комплекте: ELSAWin ETKA ODIS-S ODIS-E DatFlash / FlashDaten</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+<li class="js-title-comment" title="Помогу установить программы диагностики...">
+<p>
+<a href="https://openecu.net/profile/info/" class="author">info</a>
+<time datetime="2020-08-13T15:04:13+03:00" title="13 августа 2020, 15:04">
+13 августа 2020, 15:04
+</time>
+</p>
+<a href="https://openecu.net/blog/BMW/2495.html#comment137" class="stream-topic">Как установить программу BMW ETK (каталог запчастей BMW, Mini, Rolls Royce)</a>
+<span class="block-item-comments"><i class="icon-synio-comments-small"></i>1</span>
+</li>
+</ul>
+<footer>
+<a href="https://openecu.net/comments/">Весь эфир</a> · <a href="https://openecu.net/rss/allcomments/">RSS</a>
+</footer>
+</div>
+</div>
+</section>
+<section class="block block-type-tags sktc-block-wrapper">
+<header class="block-header sep">
+<h3>Теги</h3>
+<ul class="nav nav-pills">
+<li class="active js-block-tags-item" data-type="all"><a href="#">Все теги</a></li>
+</ul>
+</header>
+<div class="block-content">
+<div class="js-block-tags-content" data-type="all">
+<ul class="tag-cloud word-wrap">
+<li><a href="https://openecu.net/tag/%D0%BC%D0%BE%D1%82%D0%BE%D1%80%D1%81%D1%82%D0%B5%D0%B9%D1%82/"><span class="sktc-tag-text">моторстейт</span> <span class="sktc-tag-count">115</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%87%D0%B8%D0%BF%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3/"><span class="sktc-tag-text">чип тюнинг</span> <span class="sktc-tag-count">92</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D1%88%D0%B8%D0%B2%D0%BA%D0%B0%20%D1%8D%D0%B1%D1%83/"><span class="sktc-tag-text">прошивка эбу</span> <span class="sktc-tag-count">63</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%80%D0%B0%D1%81%D0%BF%D0%B0%D0%BA%D0%BE%D0%B2%D0%BA%D0%B0/"><span class="sktc-tag-text">распаковка</span> <span class="sktc-tag-count">56</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B2%D0%B8%D0%B4%D0%B5%D0%BE%20%D1%80%D0%B0%D1%81%D0%BF%D0%B0%D0%BA%D0%BE%D0%B2%D0%BA%D0%B0/"><span class="sktc-tag-text">видео распаковка</span> <span class="sktc-tag-count">52</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%87%D0%B8%D0%BF%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%20%D0%B4%D0%B2%D0%B8%D0%B3%D0%B0%D1%82%D0%B5%D0%BB%D1%8F/"><span class="sktc-tag-text">чип тюнинг двигателя</span> <span class="sktc-tag-count">50</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20%D0%B0%D0%B2%D1%82%D0%BE/"><span class="sktc-tag-text">диагностика авто</span> <span class="sktc-tag-count">38</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B2%D1%82%D0%BE%D1%81%D0%B5%D1%80%D0%B2%D0%B8%D1%81/"><span class="sktc-tag-text">автосервис</span> <span class="sktc-tag-count">34</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%87%D0%B8%D0%BF%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%20%D1%81%D0%B2%D0%BE%D0%B8%D0%BC%D0%B8%20%D1%80%D1%83%D0%BA%D0%B0%D0%BC%D0%B8/"><span class="sktc-tag-text">чип тюнинг своими руками</span> <span class="sktc-tag-count">34</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%92%D0%B0%D1%81%D1%8F%20%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82/"><span class="sktc-tag-text">Вася диагност</span> <span class="sktc-tag-count">33</span></a></li>
+<li><a href="https://openecu.net/tag/ELM327/"><span class="sktc-tag-text">ELM327</span> <span class="sktc-tag-count">33</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BC%D0%B0/"><span class="sktc-tag-text">программа</span> <span class="sktc-tag-count">27</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0/"><span class="sktc-tag-text">диагностика</span> <span class="sktc-tag-count">27</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%20%D0%B4%D0%B2%D0%B8%D0%B3%D0%B0%D1%82%D0%B5%D0%BB%D1%8F/"><span class="sktc-tag-text">тюнинг двигателя</span> <span class="sktc-tag-count">27</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0%20%D1%81%D0%B8%D1%81%D1%82%D0%B5%D0%BC%20%D1%83%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F/"><span class="sktc-tag-text">настройка систем управления</span> <span class="sktc-tag-count">25</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BD%D0%BE%20%D0%B0%D0%BF%D0%B0%D1%80%D0%B0%D1%82%D0%BD%D0%B8%D0%B9%20%D0%BA%D0%BE%D0%BC%D0%BF%D0%BB%D0%B5%D0%BA%D1%81/"><span class="sktc-tag-text">програмно апаратний комплекс</span> <span class="sktc-tag-count">25</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B2%D1%82%D0%BE%D0%BC%D0%B0%D1%82%D0%B8%D0%B7%D0%B0%D1%86%D0%B8%D1%8F%20%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B8%20%D1%81%D0%B8%D1%81%D1%82%D0%B5%D0%BC%20%D1%83%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F/"><span class="sktc-tag-text">автоматизация настройки систем управления</span> <span class="sktc-tag-count">25</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0%20%D1%80%D0%B5%D0%B3%D1%83%D0%BB%D1%8F%D1%82%D0%BE%D1%80%D0%BE%D0%B2%20%D1%81%D0%B8%D1%81%D1%82%D0%B5%D0%BC%20%D1%83%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F/"><span class="sktc-tag-text">настройка регуляторов систем управления</span> <span class="sktc-tag-count">25</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B9%D0%BA%D0%B0%20%D1%81%D0%B8%D1%81%D1%82%D0%B5%D0%BC%20%D0%B0%D0%B2%D1%82%D0%BE%D0%BC%D0%B0%D1%82%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%BE%D0%B3%D0%BE%20%D1%83%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D1%8F/"><span class="sktc-tag-text">настройка систем автоматического управления</span> <span class="sktc-tag-count">25</span></a></li>
+<li><a href="https://openecu.net/tag/motorstate/"><span class="sktc-tag-text">motorstate</span> <span class="sktc-tag-count">24</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B2%D1%82%D0%BE%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0/"><span class="sktc-tag-text">автодиагностика</span> <span class="sktc-tag-count">23</span></a></li>
+<li><a href="https://openecu.net/tag/vcds/"><span class="sktc-tag-text">vcds</span> <span class="sktc-tag-count">23</span></a></li>
+<li><a href="https://openecu.net/tag/j5%20on%20line%20tuner/"><span class="sktc-tag-text">j5 on line tuner</span> <span class="sktc-tag-count">23</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%87%D0%B8%D0%BF%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%20Subaru/"><span class="sktc-tag-text">чип тюнинг Subaru</span> <span class="sktc-tag-count">22</span></a></li>
+<li><a href="https://openecu.net/tag/j5%20on%20line%20tuner%20%D0%B2%D0%B7%D0%BB%D0%BE%D0%BC%D0%B0%D0%BD%D1%8B%D0%B9/"><span class="sktc-tag-text">j5 on line tuner взломаный</span> <span class="sktc-tag-count">22</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%A2%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%20%D0%B0%D0%B2%D1%82%D0%BE/"><span class="sktc-tag-text">Тюнинг авто</span> <span class="sktc-tag-count">21</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9%20%D1%81%D0%BA%D0%B0%D0%BD%D0%B5%D1%80/"><span class="sktc-tag-text">диагностический сканер</span> <span class="sktc-tag-count">20</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B2%D0%B8%D0%B3%D0%B0%D1%82%D0%B5%D0%BB%D1%8C%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3/"><span class="sktc-tag-text">двигатель тюнинг</span> <span class="sktc-tag-count">20</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B2%D1%82%D0%BE%D1%81%D0%BA%D0%B0%D0%BD%D0%B5%D1%80/"><span class="sktc-tag-text">автосканер</span> <span class="sktc-tag-count">19</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%87%D0%B8%D0%BF-%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3/"><span class="sktc-tag-text">чип-тюнинг</span> <span class="sktc-tag-count">19</span></a></li>
+<li><a href="https://openecu.net/tag/vag%20409.1/"><span class="sktc-tag-text">vag 409.1</span> <span class="sktc-tag-count">19</span></a></li>
+<li><a href="https://openecu.net/tag/vcds%20rus/"><span class="sktc-tag-text">vcds rus</span> <span class="sktc-tag-count">18</span></a></li>
+<li><a href="https://openecu.net/tag/Launch%20X431/"><span class="sktc-tag-text">Launch X431</span> <span class="sktc-tag-count">18</span></a></li>
+<li><a href="https://openecu.net/tag/mercedes/"><span class="sktc-tag-text">mercedes</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20bmw/"><span class="sktc-tag-text">диагностика bmw</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/bmw/"><span class="sktc-tag-text">bmw</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BC%D1%8B%20%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B8/"><span class="sktc-tag-text">программы диагностики</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B2%D1%8B%D0%BA%D0%B8%D0%B4%D0%BD%D0%BE%D0%B9%20%D0%BA%D0%BB%D1%8E%D1%87/"><span class="sktc-tag-text">выкидной ключ</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BD%D0%B0%D0%B2%D0%B8%D0%B3%D0%B0%D1%86%D0%B8%D0%BE%D0%BD%D0%BD%D1%8B%D0%B5%20%D0%BA%D0%B0%D1%80%D1%82%D1%8B/"><span class="sktc-tag-text">навигационные карты</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/VAG/"><span class="sktc-tag-text">VAG</span> <span class="sktc-tag-count">17</span></a></li>
+<li><a href="https://openecu.net/tag/Chip%20Tuning/"><span class="sktc-tag-text">Chip Tuning</span> <span class="sktc-tag-count">16</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BC%D0%B0%20vcds/"><span class="sktc-tag-text">программа vcds</span> <span class="sktc-tag-count">16</span></a></li>
+<li><a href="https://openecu.net/tag/J2534/"><span class="sktc-tag-text">J2534</span> <span class="sktc-tag-count">16</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D0%BB%D1%8E%D1%81%D1%8B%20%D1%87%D0%B8%D0%BF%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%D0%B0/"><span class="sktc-tag-text">плюсы чип тюнинга</span> <span class="sktc-tag-count">16</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B2%D1%82%D0%BE%D0%BC%D0%BE%D0%B1%D0%B8%D0%BB%D1%8C/"><span class="sktc-tag-text">автомобиль</span> <span class="sktc-tag-count">15</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D1%88%D0%B8%D0%B2%D0%BA%D0%B0/"><span class="sktc-tag-text">прошивка</span> <span class="sktc-tag-count">15</span></a></li>
+<li><a href="https://openecu.net/tag/vag%20kkl/"><span class="sktc-tag-text">vag kkl</span> <span class="sktc-tag-count">15</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BC%D0%B8%D0%BD%D1%83%D1%81%D1%8B%20%D1%87%D0%B8%D0%BF%20%D1%82%D1%8E%D0%BD%D0%B8%D0%BD%D0%B3%D0%B0%20%D0%B4%D0%B2%D0%B8%D0%B3%D0%B0%D1%82%D0%B5%D0%BB%D1%8F/"><span class="sktc-tag-text">минусы чип тюнинга двигателя</span> <span class="sktc-tag-count">15</span></a></li>
+<li><a href="https://openecu.net/tag/k%20line%20%D0%B0%D0%B4%D0%B0%D0%BF%D1%82%D0%B5%D1%80/"><span class="sktc-tag-text">k line адаптер</span> <span class="sktc-tag-count">15</span></a></li>
+<li><a href="https://openecu.net/tag/K-line%20%D0%B0%D0%B4%D0%B0%D0%BF%D1%82%D0%B5%D1%80/"><span class="sktc-tag-text">K-line адаптер</span> <span class="sktc-tag-count">15</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B4%D0%B0%D0%BF%D1%82%D0%B5%D1%80%20%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%20%D0%B2%D0%B0%D1%81%D1%8F/"><span class="sktc-tag-text">адаптер диагност вася</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/vcds%20vag%20com/"><span class="sktc-tag-text">vcds vag com</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/VAG%20COM/"><span class="sktc-tag-text">VAG COM</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/AUTOCOM%20CDP/"><span class="sktc-tag-text">AUTOCOM CDP</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/vcds%20%D0%B2%D0%B0%D1%81%D1%8F/"><span class="sktc-tag-text">vcds вася</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20%D0%B2%D0%B0%D0%B7/"><span class="sktc-tag-text">диагностика ваз</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/ODIS/"><span class="sktc-tag-text">ODIS</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%88%D0%BD%D1%83%D1%80%20%D0%B4%D0%BB%D1%8F%20%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B8/"><span class="sktc-tag-text">шнур для диагностики</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/vcds%2016/"><span class="sktc-tag-text">vcds 16</span> <span class="sktc-tag-count">14</span></a></li>
+<li><a href="https://openecu.net/tag/Porsche/"><span class="sktc-tag-text">Porsche</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BF%D1%80%D0%BE%D1%88%D0%B8%D0%B2%D0%BA%D0%B0%20Subaru/"><span class="sktc-tag-text">прошивка Subaru</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/vag%20com%20409/"><span class="sktc-tag-text">vag com 409</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/intertool/"><span class="sktc-tag-text">intertool</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B0%D0%B2%D1%82%D0%BE%D0%BC%D0%BE%D0%B1%D0%B8%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0/"><span class="sktc-tag-text">автомобильная диагностика</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/vag%20com%20%D0%B0%D0%B4%D0%B0%D0%BF%D1%82%D0%B5%D1%80/"><span class="sktc-tag-text">vag com адаптер</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/vcds%20com/"><span class="sktc-tag-text">vcds com</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%BA%D0%BE%D0%B4%D1%8B%20%D0%BE%D1%88%D0%B8%D0%B1%D0%BE%D0%BA/"><span class="sktc-tag-text">коды ошибок</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/%D1%8D%D0%B1%D1%83/"><span class="sktc-tag-text">эбу</span> <span class="sktc-tag-count">13</span></a></li>
+<li><a href="https://openecu.net/tag/vcds%20rus%2016/"><span class="sktc-tag-text">vcds rus 16</span> <span class="sktc-tag-count">12</span></a></li>
+<li><a href="https://openecu.net/tag/%D0%B4%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20%D0%BE%D0%BF%D0%B5%D0%BB%D1%8C/"><span class="sktc-tag-text">диагностика опель</span> <span class="sktc-tag-count">12</span></a></li>
+</ul>
+</div>
+<form action="" method="GET" class="js-tag-search-form search-form-wrapper">
+<div class="search-input-wrapper">
+<input type="text" name="tag" placeholder="Поиск тегов" value="" class="input-text input-width-full autocomplete-tags js-tag-search"/>
+<div class="input-submit" onclick="jQuery('.js-tag-search-form').submit()"></div>
+</div>
+</form>
+</div>
+</section> <div class="block block-type-blogs" id="block_blogs">
+<header class="block-header sep">
+<h3>Блоги</h3>
+<div class="block-update js-block-blogs-update"></div>
+<ul class="nav nav-pills js-block-blogs-nav">
+<li class="active js-block-blogs-item" data-type="top"><a href="#">Топ</a></li>
+</ul>
+</header>
+<div class="block-content">
+<div class="js-block-blogs-content">
+<ul class="block-blog-list">
+<li>
+<a href="https://openecu.net/blog/BMW/">BMW</a>
+<strong>2.35</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/VAG/">VAG: Audi, Volkswagen, Skoda, Seat</a>
+<strong>2.34</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Avtohimiya/">Автохимия. Как правильно ухаживать за автомобилей</a>
+<strong>1.24</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Opel/">Opel (Opel, Vauxhall)</a>
+<strong>1.21</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Scanmatik/">Сканматик (все оборудования бренда)</a>
+<strong>1.21</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/chip-tuning/">Чип тюнинг и доработки двигателя</a>
+<strong>1.21</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Subaru/">Subaru: чип-тюнинг, ремонт, обслуживание</a>
+<strong>1.21</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Autocom-cdp-Delphi/">Autocom CDP / Delphi. Все о программе Autocom и Delphi</a>
+<strong>1.21</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Honda/">Honda (Honda, Acura)</a>
+<strong>1.13</strong>
+</li>
+<li>
+<a href="https://openecu.net/blog/Porsche-diagnostic-repair-programs/">Porsche - программы диагностики и ремонта</a>
+<strong>0.00</strong>
+</li>
+</ul>
+</div>
+<footer>
+<a href="https://openecu.net/blogs/">Все блоги</a>
+</footer>
+</div>
+</div>
+</aside>
+<div id="content" role="main">
+<article class="topic topic-type-topic js-topic"><header class="topic-header"><h1 class="topic-title word-wrap">Диагностика датчика положения коленчатого вала (на примере ВАЗ 2108-2115)</h1><div class="topic-info"><a href="https://openecu.net/blog/VAZ_GAZ_ZAZ/" class="topic-blog">ВАЗ ГАЗ ЗАЗ - Диагностика авто и ремонт электроники</a> <a href="#" class="blog-list-info" onclick="return ls.infobox.showInfoBlog(this,16);"></a></div></header> <div class="topic-content text"><strong>ДПКВ (Датчик положения коленчатого вала). Синхронизация. Задающий диск. </strong><br/>
+<strong><img src="https://openecu.net/uploads/images/00/00/08/2013/04/22/5017f7.png.pagespeed.ce.fT5RlIplGK.png"/><br/>
+<img src="https://openecu.net/uploads/images/00/00/08/2013/04/22/bfef51.png.pagespeed.ce.TmGOup0y_Q.png"/><br/>
+<br/>
+</strong><br/>
+ЭБУ, установленный на инжекторных авто, управляя датчиками и исполнительными механизмами, для правильной и эффективной работы должен точно знать, в каком положении находится коленвал двигателя в каждый момент времени – другими словами иметь чёткую синхронизацию между цифрой и железом.     <br/>
+<a name="cut"></a> Это необходимо в первую очередь для расчёта и своевременной подачи импульса впрыска на форсунки и ВВ-разряда на свечи зажигания. От своевременности этих событий зависит мощность, долговечность и экономичность двигателя, поэтому необходимость точного определения блоком управления положения коленвала в любой момент времени сомнений не вызывает. Синхронизация осуществляется с помощью датчика коленвала (ДПКВ) и зубчатого задающего диска, закреплённого на коленвалу в определённом положении. На окружности диска помещается 60 зубьев, на кажый зуб приходится (360:60)=6 градусов угла поворота коленвала. Но двух зубьев подряд в одном месте преднамеренно нет, их отсутствием образован пропуск. Итого 58. Задающий диск установлен таким образом, что после пропуска двух зубьев сердечником ДПКВ, по ходу вращения коленвала, до ВМТ остаётся 114 градусов. Каждый зуб это 6 градусов. Итого 114:6=19 целых зубьев. Другими словами, когда коленчатый вал стоит в положении ВМТ первого цилиндра на такте сжатия, когда все риски (на маховике, распредвалу\валах) совмещены, датчик коленвала должен смотреть на начало двадцатого зуба после пропуска, по ходу вращения диска. 7.jpg (30,92К)<br/>
+Количество загрузок:: 926К сожалению, на практике это не всегда так. Бывает, что срезает шпонку на шестерне коленвала, 5.jpg (32,12К)<br/>
+Количество загрузок:: 871 Чаще всего даже не ту, на которую указывает стрелка, а на самой шестерне цилиндрический выступ, который и определяет положение диска на шестерне коленвала. Бывает в самом КВ не до конца нарезана резьба, или забита в конце, и крепящий болт не прижимает диск с нужным усилием к шестерне коленвала, бывает проворачивает резиновый демпфер самого шкива, и зубчатый венец проворачивает относительно КВ. Итог один: Если задающий диск относительно КВ уходит хотя бы на 1 зуб, на 6 градусов смещается угол опережения зажигания на всех режимах работы и фаза впрыска со всеми вытекающими.<br/>
+Если поглядеть на задающий диск со стороны головки крепящего болта, а метки выставить, пропуск зубьев будет (если по часовому циферблату) где-то на 10 минут.(вращение диска по часовой стрелке) 6.jpg (33,78К)<br/>
+Количество загрузок:: 727Грубо говоря в этот момент он смотрит на проверяющего под капотом. Проверяем точность совпадения меток, и считаем зубья от пропуска по окружности против хода часовой стрелки. На начало 20-го зуба должен смотреть сердечник датчика коленвала. Если это так, проверка окончена.<br/>
+1 – аккумуляторная батарея;<br/>
+2 – выключатель зажигания;<br/>
+3 – реле зажигания;<br/>
+4 – свечи зажигания;<br/>
+5 – модуль зажигания;<br/>
+6 – контроллер;<br/>
+7 – датчик положения коленчатого вала;<br/>
+7 – датчик положения коленчатого вала;<br/>
+8 – задающий диск;<br/>
+А – устройства согласования<br/>
+Рабочий диапазон<br/>
+Сопротивление ДПКВ в инжекторном двигателе должно быть между 550-750 Ом.<br/>
+<br/>
+Статья взята с сайта <a href="https://openecu.net/goto.php?url=http://www.drive2.ru/users/afeni/blog/288230376151922284/" target="_blank">http://www.drive2.ru</a> <br/>
+<br/>
+Диагностику других датчиков ВАЗ <a href="https://openecu.net/blog/VAZ_GAZ_ZAZ/" target="_blank">смотрите здесь.</a></div> <footer class="topic-footer">
+<ul class="topic-tags js-favourite-insert-after-form js-favourite-tags-topic-175">
+<li><i class="icon-synio-tags"></i></li>
+<li><a rel="tag" href="https://openecu.net/tag/%D0%94%D0%B8%D0%B0%D0%B3%D0%BD%D0%BE%D1%81%D1%82%D0%B8%D0%BA%D0%B0%20%D0%B4%D0%B0%D1%82%D1%87%D0%B8%D0%BA%D0%BE%D0%B2%20%D0%92%D0%90%D0%97/">Диагностика датчиков ВАЗ</a></li><li>, <a rel="tag" href="https://openecu.net/tag/%D0%B4%D0%B0%D1%82%D1%87%D0%B8%D0%BA%20%D0%BF%D0%BE%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%20%D0%BA%D0%BE%D0%BB%D0%B5%D0%BD%D0%B2%D0%B0%D0%BB%D0%B0/">датчик положения коленвала</a></li><li>, <a rel="tag" href="https://openecu.net/tag/%D1%81%D0%B8%D0%BD%D1%85%D1%80%D0%BE%D0%BD%D0%B8%D0%B7%D0%B0%D1%86%D0%B8%D1%8F%20%D0%B2%D0%B0%D0%B7/">синхронизация ваз</a></li> </ul>
+<div class="topic-share" id="topic_share_175"><div class="yashare-auto-init" data-yashareTitle="Диагностика датчика положения коленчатого вала (на примере ВАЗ 2108-2115)" data-yashareLink="https://openecu.net/blog/VAZ_GAZ_ZAZ/175.html" data-yashareL10n="ru" data-yashareType="button" data-yashareQuickServices="yaru,vkontakte,facebook,twitter,odnoklassniki,moimir,lj,gplus"></div><div class="arrow"></div><div class="close" onclick="jQuery('#topic_share_175').slideToggle(); return false;"></div></div><ul class="topic-info"><li class="topic-info-author"><a href="https://openecu.net/profile/marinausenko/"><img src="https://openecu.net/templates/skin/synio/images/avatar_male_24x24.png.pagespeed.ce.yngdUqEv7v.png" alt="avatar" class="avatar"/></a><a rel="author" href="https://openecu.net/profile/marinausenko/">marinausenko</a></li><li class="topic-info-date"><time datetime="2013-04-22T11:48:28+04:00" title="22 апреля 2013, 11:48">22 апреля 2013, 11:48</time></li><li class="topic-info-share" data-topic-id="175" onclick="jQuery('#topic_share_175').slideToggle(); return false;"><i class="icon-synio-share-blue" title="Поделиться"></i></li><li class="topic-info-favourite" onclick="return ls.favourite.toggle(175,$('#fav_topic_175'),'topic');"><i id="fav_topic_175" class="favourite "></i><span class="favourite-count" id="fav_count_topic_175"></span></li><li class="topic-info-vote"><div id="vote_area_topic_175" class="vote-topicvote-count-zerovote-not-selfnot-votedvote-nobuttonsjs-infobox-vote-topic"><div class="vote-item vote-down" onclick="return ls.vote.vote(175,this,-1,'topic');"><span><i></i></span></div><div class="vote-item vote-count" title="всего проголосовало: 0"><span id="vote_total_topic_175">0</span></div><div class="vote-item vote-up" onclick="return ls.vote.vote(175,this,1,'topic');"><span><i></i></span></div><div id="vote-info-topic-175" style="display: none;"><ul class="vote-topic-info"><li><i class="icon-synio-vote-info-up"></i> 0</li><li><i class="icon-synio-vote-info-down"></i> 0</li><li><i class="icon-synio-vote-info-zero"></i> 0</li></ul></div></div></li><li class="topic-info-comments">
+<a title="Просмотры" class="views-count">
+<i class="icon-views"></i>
+<span>8209</span>
+</a>
+</li>
+</ul></footer></article> <!-- /.topic -->
+<div class="comments" id="comments"><header class="comments-header"><h3><span id="count-comments">0</span> комментариев</h3> <a name="comments"></a></header>	</div> Только зарегистрированные и авторизованные пользователи могут оставлять комментарии.
+</div><!-- /content --></div><!-- /wrapper --><footer id="footer"> <ul class="footer-list"><li class="footer-list-header word-wrap">Вы можете</li><li><a href="https://openecu.net/registration/" class="js-registration-form-show">Зарегистрироваться</a></li><li><a href="https://openecu.net/login/" class="js-login-form-show sign-in">Войти</a></li> </ul> <ul class="footer-list"><li class="footer-list-header">Разделы</li><li><a href="https://openecu.net">Топики</a></li><li><a href="https://openecu.net/blogs/">Блоги</a></li><li><a href="https://openecu.net/people/">Люди</a></li><li><a href="https://openecu.net/stream/">Активность</a></li> </ul><ul class="footer-list"><li class="footer-list-header">Наши друзья</li><li><a href="https://motorstate.com.ua" target="_blank">MotorState.com.ua</a></li> </ul><div class="copyright"><div class="design-by"><img src="https://openecu.net/templates/skin/synio/images/xeoart.png.pagespeed.ce.wrkUYWz_JO.png" alt="xeoart"/> Design by xeoart</a><br><br> </div></div>
+</footer></div><!-- /container --><aside class="toolbar" id="toolbar">	<section class="toolbar-scrollup" id="toolbar_scrollup"><a href="#" onclick="return ls.toolbar.up.goUp();" title="Вверх"><i></i></a></section> </aside><!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=UA-16794278-8"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','UA-16794278-8');</script>
+<script type="text/javascript">var _lsIsLoadGA=(typeof(window._gaq)=='undefined')?false:true;var _gaq=_gaq||[];_gaq.push(['lscounter._setAccount','UA-28922093-1']);_gaq.push(['lscounter._trackPageview']);if(!_lsIsLoadGA){(function(){var ga=document.createElement('script');ga.type='text/javascript';ga.async=true;ga.src=('https:'==document.location.protocol?'https://ssl':'http://www')+'.google-analytics.com/ga.js';var s=document.getElementsByTagName('script')[0];s.parentNode.insertBefore(ga,s);})();}</script>
+<script>window.onload=function(){const cbox=document.querySelectorAll(".topic-content a");for(let i=0;i<cbox.length;i++){cbox[i].addEventListener("click",function(e){e.preventDefault();var link=cbox[i].href;if(link.indexOf('goto.php')!=-1){var new_link=link.replace(/https\:\/\/openecu.net\/goto\.php\?url=/g,"")
+console.log(new_link);window.open(new_link,'_blank');return false;}else{location.href=link;return true;}});}};</script>
+<script>!function(e,t,d,s,a,n,c){e[a]={},e[a].date=(new Date).getTime(),n=t.createElement(d),c=t.getElementsByTagName(d)[0],n.type="text/javascript",n.async=!0,n.src=s,c.parentNode.insertBefore(n,c)}(window,document,"script","https://openecunet.push.world/https.embed.js","pw"),pw.websiteId="a94ef35ffe1fcb5c88077291f7f0202e8a72add3859c2108f328f2510d920b1b";</script>
+</body></html>

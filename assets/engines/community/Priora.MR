@@ -1,0 +1,370 @@
+import "engine_sim.mr"
+
+units units()
+constants constants()
+impulse_response_library ir_lib()
+
+label cycle(4 * 180 * units.deg)
+private node wires {
+	output wire1: ignition_wire();
+	output wire2: ignition_wire();
+	output wire3: ignition_wire();
+	output wire4: ignition_wire();
+}
+
+private node VAZ_21126_distributor {
+	input wires;
+	input timing_curve;
+	input rev_limit: 5600 * units.rpm;
+	input limiter_duration: 0.09 * units.sec;
+	alias output __out:
+		ignition_module(timing_curve: timing_curve, rev_limit: rev_limit, limiter_duration: limiter_duration)
+			.connect_wire(wires.wire1, (0.0 / 4) * cycle)
+			.connect_wire(wires.wire2, (3.0 / 4) * cycle)
+			.connect_wire(wires.wire3, (1.0 / 4) * cycle)
+			.connect_wire(wires.wire4, (2.0 / 4) * cycle);
+	}
+
+private node add_sym_sample {
+	input angle;
+	input lift;
+	input this;
+	alias output __out: this;
+
+	this.add_sample(angle * units.deg, lift * units.thou)
+	this.add_sample(-angle * units.deg, lift * units.thou)
+}
+
+private node VAZ_21126_lobe_profile_int {
+	alias output __out:
+		harmonic_cam_lobe(
+			duration_at_50_thou: 244 * units.deg,
+			gamma: 1,
+			lift: 393.701 * units.thou,
+			steps: 100
+		);
+}
+
+private node VAZ_21126_lobe_profile_exh {
+	alias output __out:
+		harmonic_cam_lobe(
+			duration_at_50_thou: 243 * units.deg,
+			gamma: 1,
+			lift: 374.016 * units.thou,
+			steps: 100
+		);
+}
+
+private node VAZ_21126_camshaft_builder {
+	input lobe_profile: VAZ_21126_lobe_profile_int();
+	input ex_lobe_profile: VAZ_21126_lobe_profile_exh();
+	input intake_lobe_profile: lobe_profile;
+	input exhaust_lobe_profile: ex_lobe_profile;
+	input lobe_separation: 119.5 * units.deg;
+	input intake_lobe_center: lobe_separation;
+	input exhaust_lobe_center: lobe_separation;
+	input advance: 0 * units.deg;
+	input base_radius: 0.65 * units.inch;
+
+	output intake_cam_0: _intake_cam_0;
+	output intake_cam_1: _intake_cam_1;
+	output exhaust_cam_0: _exhaust_cam_0;
+	output exhaust_cam_1: _exhaust_cam_1;
+
+	camshaft_parameters params(
+		advance: advance,
+		base_radius: base_radius
+	)
+
+	camshaft _intake_cam_0(params, lobe_profile: intake_lobe_profile)
+	camshaft _intake_cam_1(params, lobe_profile: intake_lobe_profile)
+	camshaft _exhaust_cam_0(params, lobe_profile: exhaust_lobe_profile)
+	camshaft _exhaust_cam_1(params, lobe_profile: exhaust_lobe_profile)
+	label rot360(360 * units.deg)
+	label rot(2 * (360 / 4.0) * units.deg)
+	_exhaust_cam_0
+		.add_lobe(rot360 - exhaust_lobe_center + (0.0 / 4) * cycle)
+		.add_lobe(rot360 - exhaust_lobe_center + (3.0 / 4) * cycle)
+		.add_lobe(rot360 - exhaust_lobe_center + (1.0 / 4) * cycle)
+		.add_lobe(rot360 - exhaust_lobe_center + (2.0 / 4) * cycle)
+	_exhaust_cam_1
+		.add_lobe(rot - exhaust_lobe_center + (0.0 / 4) * cycle)
+		.add_lobe(rot - exhaust_lobe_center + (3.0 / 4) * cycle)
+		.add_lobe(rot - exhaust_lobe_center + (1.0 / 4) * cycle)
+		.add_lobe(rot - exhaust_lobe_center + (2.0 / 4) * cycle)
+	_intake_cam_0
+		.add_lobe(rot360 + intake_lobe_center + (0.0 / 4) * cycle)
+		.add_lobe(rot360 + intake_lobe_center + (3.0 / 4) * cycle)
+		.add_lobe(rot360 + intake_lobe_center + (1.0 / 4) * cycle)
+		.add_lobe(rot360 + intake_lobe_center + (2.0 / 4) * cycle)
+	_intake_cam_1
+		.add_lobe(rot + intake_lobe_center + (0.0 / 4) * cycle)
+		.add_lobe(rot + intake_lobe_center + (3.0 / 4) * cycle)
+		.add_lobe(rot + intake_lobe_center + (1.0 / 4) * cycle)
+		.add_lobe(rot + intake_lobe_center + (2.0 / 4) * cycle)
+}
+
+private node add_flow_sample {
+	input lift;
+	input flow;
+	input this;
+	alias output __out: this;
+
+	this.add_sample(lift * units.mm, k_28inH2O(flow))
+}
+
+private node VAZ_21126_head {
+	input intake_camshaft;
+	input exhaust_camshaft;
+	input chamber_volume: 30 * units.cc;
+	input flip_display: true;
+
+	input flow_attenuation: 1;
+	input lift_scale: 1;
+	alias output __out: head;
+
+	function intake_flow(1 * units.mm)
+	intake_flow
+		.add_flow_sample(0 * lift_scale, 0 * flow_attenuation)
+		.add_flow_sample(1 * lift_scale, 34 * flow_attenuation)
+		.add_flow_sample(2 * lift_scale, 62 * flow_attenuation)
+		.add_flow_sample(3 * lift_scale, 104 * flow_attenuation)
+		.add_flow_sample(4 * lift_scale, 130 * flow_attenuation)
+		.add_flow_sample(5 * lift_scale, 140 * flow_attenuation)
+		.add_flow_sample(6 * lift_scale, 148 * flow_attenuation)
+		.add_flow_sample(7 * lift_scale, 152 * flow_attenuation)
+		.add_flow_sample(8 * lift_scale, 154 * flow_attenuation)
+		.add_flow_sample(9 * lift_scale, 158 * flow_attenuation)
+		.add_flow_sample(10 * lift_scale, 166 * flow_attenuation)
+		.add_flow_sample(11 * lift_scale, 172 * flow_attenuation)
+		.add_flow_sample(12 * lift_scale, 180 * flow_attenuation)
+
+	function exhaust_flow(1 * units.mm)
+	exhaust_flow
+		.add_flow_sample(0 * lift_scale, 0 * flow_attenuation)
+		.add_flow_sample(1 * lift_scale, 22 * flow_attenuation)
+		.add_flow_sample(2 * lift_scale, 33 * flow_attenuation)
+		.add_flow_sample(3 * lift_scale, 60 * flow_attenuation)
+		.add_flow_sample(4 * lift_scale, 76 * flow_attenuation)
+		.add_flow_sample(5 * lift_scale, 86 * flow_attenuation)
+		.add_flow_sample(6 * lift_scale, 92 * flow_attenuation)
+		.add_flow_sample(7 * lift_scale, 90 * flow_attenuation)
+		.add_flow_sample(8 * lift_scale, 88 * flow_attenuation)
+		.add_flow_sample(9 * lift_scale, 84 * flow_attenuation)
+		.add_flow_sample(10 * lift_scale, 80 * flow_attenuation)
+		.add_flow_sample(11 * lift_scale, 80 * flow_attenuation)
+		.add_flow_sample(12 * lift_scale, 72 * flow_attenuation)
+
+
+	cylinder_head head(
+		chamber_volume: chamber_volume,
+		intake_runner_volume: 149.6 * units.cc,
+		intake_runner_cross_section_area: 4 * 16 * units.cm2,
+		exhaust_runner_cross_section_area: 4 * 14.5 * units.cm2,
+
+
+		intake_port_flow: intake_flow,
+		exhaust_port_flow: exhaust_flow,
+		intake_camshaft: intake_camshaft,
+		exhaust_camshaft: exhaust_camshaft,
+		flip_display: flip_display
+	)
+}
+
+public node VAZ_21126 {
+	alias output __out: engine;
+
+	engine engine(
+		name: "Lada Priora (VAZ - 2170)",
+		starter_torque: 55.8 * units.Nm,
+		starter_speed: 350 * units.rpm,
+		redline: 5600 * units.rpm,
+		fuel: fuel(
+			max_turbulence_effect: 4.0,
+			burning_efficiency_randomness: 0.1,
+			max_dilution_effect: 10.0,
+			max_burning_efficiency: 1.5),
+			throttle_gamma: 1.9,
+			hf_gain: 0.8,
+			noise: 1.0,
+			jitter: 1.4
+		)
+	wires wires()
+
+	crankshaft c10(
+		throw: 75.6 * units.mm / 2,
+		flywheel_mass: 7.9 * units.kg,
+		mass: 12.3 * units.kg,
+		friction_torque: 10 * units.lb_ft,
+		moment_of_inertia: 0.22986844776863666,
+		position_x: 0,
+		position_y: 0,
+		tdc: 90 * units.deg
+	)
+
+	rod_journal rj0(angle: 0 * units.deg)
+	rod_journal rj1(angle: 0.5 * 360 * units.deg)
+	rod_journal rj2(angle: 0.5 * 360 * units.deg)
+	rod_journal rj3(angle: 0 * units.deg)
+
+	c10
+		.add_rod_journal(rj0)
+		.add_rod_journal(rj1)
+		.add_rod_journal(rj2)
+		.add_rod_journal(rj3)
+
+	piston_parameters piston_params37(
+		mass: 244 * units.g,
+		compression_height: 26.7 * units.mm,
+		wrist_pin_position: 0,
+		displacement: 0
+	)
+
+	connecting_rod_parameters cr_params20(
+		mass: 414 * units.g,
+		moment_of_inertia: 0.0015884918028487504 * 0.9,
+		center_of_mass: 0.0,
+		length: 133.32 * units.mm
+	)
+
+	intake intake12(
+		intake_flow_rate: k_carb(90),
+		idle_flow_rate: k_carb(0),
+		idle_throttle_plate_position: 0.99,
+		throttle_gamma: 1
+	)
+
+	exhaust_system_parameters es_params12(
+		outlet_flow_rate: k_carb(700),
+		primary_tube_length: 50.2 * units.inch,
+		primary_flow_rate: k_carb(150),
+		velocity_decay: 0.9,
+		volume: 15 * units.L
+	)
+
+	exhaust_system exhaust12(es_params12, audio_volume: 2.025, impulse_response: ir_lib.default_0)
+
+	cylinder_bank b38(bore: 82 * units.mm, deck_height: (197.1 + 1) * units.mm, angle: 0 * units.deg)
+	b38
+		.add_cylinder(
+			piston: piston(piston_params37, blowby: k_28inH2O(0.1)),
+			connecting_rod: connecting_rod(cr_params20),
+			rod_journal: rj0,
+			intake: intake12,
+			exhaust_system: exhaust12,
+			ignition_wire: wires.wire1
+		)
+		.add_cylinder(
+			piston: piston(piston_params37, blowby: k_28inH2O(0.1)),
+			connecting_rod: connecting_rod(cr_params20),
+			rod_journal: rj1,
+			intake: intake12,
+			exhaust_system: exhaust12,
+			ignition_wire: wires.wire2
+		)
+		.add_cylinder(
+			piston: piston(piston_params37, blowby: k_28inH2O(0.1)),
+			connecting_rod: connecting_rod(cr_params20),
+			rod_journal: rj2,
+			intake: intake12,
+			exhaust_system: exhaust12,
+			ignition_wire: wires.wire3
+		)
+		.add_cylinder(
+			piston: piston(piston_params37, blowby: k_28inH2O(0.1)),
+			connecting_rod: connecting_rod(cr_params20),
+			rod_journal: rj3,
+			intake: intake12,
+			exhaust_system: exhaust12,
+			ignition_wire: wires.wire4
+		)
+	engine.add_cylinder_bank(b38)
+
+	engine.add_crankshaft(c10)
+
+	VAZ_21126_camshaft_builder camshaft(
+		lobe_profile: VAZ_21126_lobe_profile_int(),
+			ex_lobe_profile: VAZ_21126_lobe_profile_exh()
+	)
+
+	b38.set_cylinder_head (
+		VAZ_21126_head(
+			intake_camshaft: camshaft.intake_cam_0,
+			exhaust_camshaft: camshaft.exhaust_cam_0
+		)
+	)
+
+	function timing_curve(1000 * units.rpm)
+	timing_curve
+		.add_sample(0000 * units.rpm, 1 * units.deg)
+		.add_sample(0220 * units.rpm, 2 * units.deg)
+		.add_sample(0270 * units.rpm, 4 * units.deg)
+		.add_sample(0270 * units.rpm, 5 * units.deg)
+		.add_sample(0320 * units.rpm, 6 * units.deg)
+		.add_sample(0340 * units.rpm, 7 * units.deg)
+		.add_sample(0360 * units.rpm, 8 * units.deg)
+		.add_sample(0370 * units.rpm, 9 * units.deg)
+		.add_sample(0375 * units.rpm, 13 * units.deg)
+		.add_sample(0390 * units.rpm, 16 * units.deg)
+		.add_sample(0400 * units.rpm, 19 * units.deg)
+		.add_sample(0800 * units.rpm, 21 * units.deg)
+		.add_sample(1200 * units.rpm, 22 * units.deg)
+		.add_sample(1600 * units.rpm, 23 * units.deg)
+		.add_sample(2000 * units.rpm, 24 * units.deg)
+		.add_sample(2300 * units.rpm, 25 * units.deg)
+		.add_sample(2400 * units.rpm, 26 * units.deg)
+		.add_sample(2800 * units.rpm, 27 * units.deg)
+		.add_sample(3200 * units.rpm, 28 * units.deg)
+		.add_sample(3600 * units.rpm, 29 * units.deg)
+		.add_sample(4000 * units.rpm, 30 * units.deg)
+		.add_sample(4400 * units.rpm, 31 * units.deg)
+		.add_sample(4800 * units.rpm, 32 * units.deg)
+		.add_sample(5200 * units.rpm, 33 * units.deg)
+		.add_sample(5400 * units.rpm, 34 * units.deg)
+
+	ignition_module ignition_module(
+		timing_curve: timing_curve,
+		rev_limit: 5600 * units.rpm,
+		limiter_duration: 0.13)
+	ignition_module
+			.connect_wire(wires.wire1, (4.0 / 4.0) * cycle)
+			.connect_wire(wires.wire3, (1.0 / 4.0) * cycle)
+			.connect_wire(wires.wire4, (2.0 / 4.0) * cycle)
+			.connect_wire(wires.wire2, (3.0 / 4.0) * cycle)
+
+	engine.add_ignition_module(ignition_module)
+}
+
+private node Priora_transmission {
+	alias output __out: transmission;
+
+	transmission transmission(
+		max_clutch_torque: 300 * units.lb_ft
+	)
+
+	transmission.add_gear(3.17)
+	transmission.add_gear(2.11)
+	transmission.add_gear(1.48)
+	transmission.add_gear(1.13)
+	transmission.add_gear(0.88)
+}
+
+private node Priora {
+	alias output __out:
+		vehicle(
+			mass: 1578 * units.kg,
+			drag_coefficient: 0.18,
+			cross_sectional_area: (68 * units.inch) * (58 * units.inch),
+			diff_ratio: 3.7,
+			tire_radius: 14.0 * units.inch,
+			rolling_resistance: 100 * units.N
+		);
+}
+
+public node main {
+	set_engine(VAZ_21126())
+	set_transmission(Priora_transmission())
+	set_vehicle(Priora())
+}
+
+main()

@@ -5,8 +5,8 @@ from . import strategy
 
 
 class Controller:
-    def __init__(self):
-        self.reflex = Reflex()
+    def __init__(self, decoder=None):
+        self.reflex = Reflex(decoder)
         self.command: strategy.Setpoints | None = None
         self.next_update = 0
 

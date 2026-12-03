@@ -1,0 +1,3482 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for rusEFI engine control units (ECUs) and open-source firmware: choosing a board, wiring, setup, tuning and troubleshooting.">
+      
+      
+      
+        <link rel="canonical" href="https://wiki.rusefi.com/All-Supported-Triggers/">
+      
+      
+      
+      
+        <link rel="prev" href="../Trigger-Configuration-Guide/">
+      
+      
+        <link rel="next" href="../How-Do-I-Set-My-Trigger-Offset/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../Images/favicon.png">
+      <meta name="generator" content="zensical-0.1.4">
+    
+    
+      
+        <title>Trigger - Supported Patterns - rusEFI Wiki</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../style.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-8DR395FQD1"),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-8DR395FQD1",{page_path:t.pathname})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-8DR395FQD1",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="rusEFI Wiki" class="md-header__button md-logo" aria-label="rusEFI Wiki" data-md-component="logo">
+      
+  <img src="../Images/logo_new_filled.png" alt="rusEFI Wiki">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            rusEFI Wiki
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Trigger - Supported Patterns
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_2">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/rusefi/rusefi" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rusefi/rusefi
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="rusEFI Wiki" class="md-nav__button md-logo" aria-label="rusEFI Wiki" data-md-component="logo">
+      
+  <img src="../Images/logo_new_filled.png" alt="rusEFI Wiki">
+
+    </a>
+    rusEFI Wiki
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/rusefi/rusefi" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rusefi/rusefi
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Download/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Downloads
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting Started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Getting-Started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started roadmap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HOWTO-Search-on-rusEFI-wiki/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to search the Wiki
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HOWTO-quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Quick Start
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Support/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Support & Community
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HOWTO-create-tunerstudio-project/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to create a TunerStudio project
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Online/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  rusEFI Online
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-FAQ-and-HOWTO/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  FAQs and HOWTOs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Vault-Of-Terminology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acronyms & Terminology
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Diagnostics-and-Logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Diagnostics & Logging
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Engine-Protection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Engine Protection
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../FAQ-Basic-Wiring-and-Connections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Wiring & Connectivity Overview
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Universal-Patchcord-Color-Scheme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Patchcord Color Scheme
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Bench-Testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Bench Testing Outputs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Sensors-and-Calibration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors & Calibration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Cranking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cranking
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Trigger-Hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trigger - Sensor Hardware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Trigger-Configuration-Guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trigger - Configuration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trigger - Supported Patterns
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trigger - Supported Patterns
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#important-note" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Important Note
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../How-Do-I-Set-My-Trigger-Offset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trigger - Setting Offset
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Trigger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Trigger - Troubleshooting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Idle-Control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Idle Control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Electronic-Throttle-Body/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Electronic Throttle
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Logging-Guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Logging
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Wide-Band-Sensors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Wideband Oxygen Sensors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Fuel-Overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fueling
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to-convert-from-carburetor-to-EFI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Converting from a Carburettor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Flex-Fuel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Flex Fuel
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../GDI-status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Direct Injection
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../knock-sensing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Knock Sensing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../VVT/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Variable Valve Timing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HOWTO-Launch-Control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Launch Control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Flat-Shifting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Flat Shifting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Boost-Control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Boost Control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Traction-Control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Traction Control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Transmission-Control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Transmission Control
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Rotary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Rotary Engines
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Lua-Scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Lua Scripting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CAN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CAN Bus
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Digital-Dash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Digital Dash
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Bluetooth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Bluetooth
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Multi-Spark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Multispark
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ECU Hardware
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  ECU Hardware
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  rusEFI Hardware Overview
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ECU-Comparison/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ECU Comparison
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Universal ECUs
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Universal ECUs
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nano/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  nano
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../uaEFI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  uaEFI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../uaefi121/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  uaEFI 121
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../super-uaEFI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  super uaEFI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rusEFI-Huge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  rusEFI Huge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Power4GDI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Power4GDI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plug-and-Play ECUs
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Plug-and-Play ECUs
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../uaEFI-Honda-OBD1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Honda OBD1
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../GM-E38/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  GM E38
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PnP-E92/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  GM E92
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Hellen-One-Platform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Hellen
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Legacy ECUs
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Legacy ECUs
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Proteus-Manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Proteus
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../microRusEFI-Manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  microRusEFI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../purple-gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Purple Gateway
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_7" id="__nav_4_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Dashes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Dashes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wide10.25/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  wide10
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../combo10/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  combo10
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Other-Hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Other Hardware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Vehicles-and-Engines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Vehicles and Engines
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Index
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Index
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-Fuel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fuel
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-Sensors-and-Actuators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sensors and Actuators
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-Ignition/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ignition
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-Communications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Communications
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-Software/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Software
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Pages-Info-Vaults/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Info Vaults
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Contributors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HOWTO-contribute-to-firmware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contribute to Firmware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../HOWTO-contribute-to-documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contribute to Documentation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://www.shop.rusefi.com/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#important-note" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Important Note
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/rusefi/rusefi_documentation/edit/master/All-Supported-Triggers.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20.71 7.04c.39-.39.39-1.04 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75M3 17.25V21h3.75L17.81 9.93l-3.75-3.75z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+    
+      
+    
+    <a href="https://github.com/rusefi/rusefi_documentation/raw/master/All-Supported-Triggers.md" title="View source of this page" class="md-content__button md-icon">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0 8a5 5 0 0 1-5-5 5 5 0 0 1 5-5 5 5 0 0 1 5 5 5 5 0 0 1-5 5m0-12.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5"/></svg>
+      </span>
+      <span class="md-visually-hidden">View source of this page</span>
+    </a>
+  
+
+
+<h1 id="all-supported-triggers">All Supported Triggers<a class="headerlink" href="#all-supported-triggers" title="Permanent link">&para;</a></h1>
+<p>See also <a href="../Trigger">Trigger</a></p>
+<p>To change your trigger settings, open TunerStudio, then go to "Setup" -&gt; "Trigger".</p>
+<h2 id="important-note">Important Note<a class="headerlink" href="#important-note" title="Permanent link">&para;</a></h2>
+<p>The order of channels in the engine sniffer should match the order of channels on the bottom part of corresponding image.</p>
+<p><a href="#universal-skipped-wheel">Universal</a></p>
+<p><a href="#gm">GM</a></p>
+<p><a href="#honda">Honda</a></p>
+<p><a href="#mazda">Mazda</a></p>
+<p><a href="#nissan">Nissan</a></p>
+<p><a href="#toyota">Toyota</a></p>
+<p><a href="#subaru">Subaru</a></p>
+<p><a href="#mitsubishi">Mitsubishi</a></p>
+<p><a href="#jeep">Jeep &amp; Renix</a></p>
+<p><a href="#chrysler">Chrysler</a></p>
+<p><a href="#vagvwaudi">VAG/VW/Audi</a></p>
+<p><a href="#miscellaneous">Miscellaneous</a></p>
+<h1 id="trigger-wheels-report">Trigger Wheels Report<a class="headerlink" href="#trigger-wheels-report" title="Permanent link">&para;</a></h1>
+<p>Total triggers: 96</p>
+<h2 id="tooth-count-1">tooth count 1<a class="headerlink" href="#tooth-count-1" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#HALF_MOON">HALF_MOON</a></li>
+<li><a href="#NARROW_SINGLE_TOOTH">NARROW_SINGLE_TOOTH</a></li>
+</ul>
+<h2 id="tooth-count-2">tooth count 2<a class="headerlink" href="#tooth-count-2" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#60DEG_TOOTH">60DEG_TOOTH</a></li>
+<li><a href="#FIAT_IAW_P8">FIAT_IAW_P8</a></li>
+<li><a href="#MITSU_4G63_CAM">MITSU_4G63_CAM</a></li>
+<li><a href="#ONE_PLUS_ONE">ONE_PLUS_ONE</a></li>
+</ul>
+<h2 id="tooth-count-3">tooth count 3<a class="headerlink" href="#tooth-count-3" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#BMW_VANOS_RELUCTOR">BMW_VANOS_RELUCTOR</a></li>
+<li><a href="#HONDA_CBR_600">HONDA_CBR_600</a></li>
+<li><a href="#TOYOTA_3_TOOTH_UZ">TOYOTA_3_TOOTH_UZ</a></li>
+<li><a href="#VVT_MIATA_NB">VVT_MIATA_NB</a></li>
+<li><a href="#VVT_TOYOTA_3_TOOTH">VVT_TOYOTA_3_TOOTH</a></li>
+<li><a href="#VVT_TOYOTA_4_1">VVT_TOYOTA_4_1</a></li>
+</ul>
+<h2 id="tooth-count-4">tooth count 4<a class="headerlink" href="#tooth-count-4" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#DAIHATSU_3_CYL">DAIHATSU_3_CYL</a></li>
+<li><a href="#MAZDA_SOHC_4">MAZDA_SOHC_4</a></li>
+<li><a href="#MITSU_4G63_CRANK">MITSU_4G63_CRANK</a></li>
+<li><a href="#NISSAN_HR_CAM_IN">NISSAN_HR_CAM_IN</a></li>
+<li><a href="#NISSAN_SR20VE">NISSAN_SR20VE</a></li>
+<li><a href="#VVT_BARRA_3_PLUS_1">VVT_BARRA_3_PLUS_1</a></li>
+<li><a href="#VVT_BOSCH_QUICK_START">VVT_BOSCH_QUICK_START</a></li>
+<li><a href="#VVT_MITSU_6G72">VVT_MITSU_6G72</a></li>
+</ul>
+<h2 id="tooth-count-5">tooth count 5<a class="headerlink" href="#tooth-count-5" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#3_1_CAM">3_1_CAM</a></li>
+<li><a href="#DAIHATSU_4_CYL">DAIHATSU_4_CYL</a></li>
+<li><a href="#FORD_ASPIRE">FORD_ASPIRE</a></li>
+<li><a href="#FORD_ST170">FORD_ST170</a></li>
+<li><a href="#HONDA_K_CAM_4_1">HONDA_K_CAM_4_1</a></li>
+<li><a href="#MAZDA_DOHC_1_4">MAZDA_DOHC_1_4</a></li>
+<li><a href="#NISSAN_K11">NISSAN_K11</a></li>
+<li><a href="#SUZUKI_G13B">SUZUKI_G13B</a></li>
+</ul>
+<h2 id="tooth-count-6">tooth count 6<a class="headerlink" href="#tooth-count-6" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#3_TOOTH_CRANK">3_TOOTH_CRANK</a></li>
+<li><a href="#FORD_TFI_PIP_6">FORD_TFI_PIP_6</a></li>
+<li><a href="#MAZDA_MIATA_NA">MAZDA_MIATA_NA</a></li>
+<li><a href="#MERCEDES_2_SEGMENT">MERCEDES_2_SEGMENT</a></li>
+<li><a href="#SKODA_FAVORIT">SKODA_FAVORIT</a></li>
+<li><a href="#VVT_MAZDA_L">VVT_MAZDA_L</a></li>
+<li><a href="#VVT_MAZDA_SKYACTIV">VVT_MAZDA_SKYACTIV</a></li>
+<li><a href="#VVT_MITSUBISHI_4G69">VVT_MITSUBISHI_4G69</a></li>
+<li><a href="#VVT_NISSAN_VQ35">VVT_NISSAN_VQ35</a></li>
+</ul>
+<h2 id="tooth-count-7">tooth count 7<a class="headerlink" href="#tooth-count-7" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#DODGE_NEON_2003_CAM">DODGE_NEON_2003_CAM</a></li>
+<li><a href="#VVT_FORD_COYOTE">VVT_FORD_COYOTE</a></li>
+<li><a href="#VVT_SUBARU_7_WITHOUT_6">VVT_SUBARU_7_WITHOUT_6</a></li>
+</ul>
+<h2 id="tooth-count-8">tooth count 8<a class="headerlink" href="#tooth-count-8" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#FORD_TFI_PIP_8">FORD_TFI_PIP_8</a></li>
+<li><a href="#MIATA_VVT">MIATA_VVT</a></li>
+<li><a href="#VVT_MITSUBISHI_3A92">VVT_MITSUBISHI_3A92</a></li>
+</ul>
+<h2 id="tooth-count-10">tooth count 10<a class="headerlink" href="#tooth-count-10" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#NISSAN_MR18_CAM_VVT">NISSAN_MR18_CAM_VVT</a></li>
+<li><a href="#SUZUKI_K6A">SUZUKI_K6A</a></li>
+</ul>
+<h2 id="tooth-count-11">tooth count 11<a class="headerlink" href="#tooth-count-11" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#MAZDA_MIATA_VVT_TEST">MAZDA_MIATA_VVT_TEST</a></li>
+<li><a href="#SUZUKI_G16B">SUZUKI_G16B</a></li>
+</ul>
+<h2 id="tooth-count-12">tooth count 12<a class="headerlink" href="#tooth-count-12" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#6_TOOTH_CRANK">6_TOOTH_CRANK</a></li>
+<li><a href="#DODGE_STRATUS">DODGE_STRATUS</a></li>
+<li><a href="#SUBARU_7_6_CRANK">SUBARU_7_6_CRANK</a></li>
+</ul>
+<h2 id="tooth-count-14">tooth count 14<a class="headerlink" href="#tooth-count-14" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#GM_7X">GM_7X</a></li>
+</ul>
+<h2 id="tooth-count-15">tooth count 15<a class="headerlink" href="#tooth-count-15" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#CHRYSLER_PHASER">CHRYSLER_PHASER</a></li>
+</ul>
+<h2 id="tooth-count-16">tooth count 16<a class="headerlink" href="#tooth-count-16" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#DODGE_NEON_1995">DODGE_NEON_1995</a></li>
+</ul>
+<h2 id="tooth-count-17">tooth count 17<a class="headerlink" href="#tooth-count-17" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#DODGE_RAM">DODGE_RAM</a></li>
+<li><a href="#JEEP_4_CYL">JEEP_4_CYL</a></li>
+</ul>
+<h2 id="tooth-count-19">tooth count 19<a class="headerlink" href="#tooth-count-19" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#SUBARU_7_6">SUBARU_7_6</a></li>
+</ul>
+<h2 id="tooth-count-21">tooth count 21<a class="headerlink" href="#tooth-count-21" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#ARCTIC_CAT">ARCTIC_CAT</a></li>
+<li><a href="#NISSAN_VQ30">NISSAN_VQ30</a></li>
+</ul>
+<h2 id="tooth-count-24">tooth count 24<a class="headerlink" href="#tooth-count-24" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#12_TOOTH_CRANK">12_TOOTH_CRANK</a></li>
+</ul>
+<h2 id="tooth-count-25">tooth count 25<a class="headerlink" href="#tooth-count-25" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#JEEP_18_2_2_2">JEEP_18_2_2_2</a></li>
+<li><a href="#SUBARU_SVX">SUBARU_SVX</a></li>
+<li><a href="#SUBARU_SVX_CAM_VVT">SUBARU_SVX_CAM_VVT</a></li>
+<li><a href="#SUBARU_SVX_CRANK_1">SUBARU_SVX_CRANK_1</a></li>
+</ul>
+<h2 id="tooth-count-26">tooth count 26<a class="headerlink" href="#tooth-count-26" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#HONDA_K_CRANK_12_1">HONDA_K_CRANK_12_1</a></li>
+</ul>
+<h2 id="tooth-count-30">tooth count 30<a class="headerlink" href="#tooth-count-30" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#TOOTHED_WHEEL_32_2">TOOTHED_WHEEL_32_2</a></li>
+</ul>
+<h2 id="tooth-count-32">tooth count 32<a class="headerlink" href="#tooth-count-32" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#CHRYSLER_NGC_36_2_2">CHRYSLER_NGC_36_2_2</a></li>
+</ul>
+<h2 id="tooth-count-34">tooth count 34<a class="headerlink" href="#tooth-count-34" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#TOOTHED_WHEEL_36_2">TOOTHED_WHEEL_36_2</a></li>
+</ul>
+<h2 id="tooth-count-35">tooth count 35<a class="headerlink" href="#tooth-count-35" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#TOOTHED_WHEEL_36_1">TOOTHED_WHEEL_36_1</a></li>
+</ul>
+<h2 id="tooth-count-36">tooth count 36<a class="headerlink" href="#tooth-count-36" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#KAWA_KX450F">KAWA_KX450F</a></li>
+</ul>
+<h2 id="tooth-count-44">tooth count 44<a class="headerlink" href="#tooth-count-44" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#BENELLI_TRE">BENELLI_TRE</a></li>
+<li><a href="#HONDA_J30A2_24_1_1">HONDA_J30A2_24_1_1</a></li>
+</ul>
+<h2 id="tooth-count-48">tooth count 48<a class="headerlink" href="#tooth-count-48" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#GM_24x_3">GM_24x_3</a></li>
+<li><a href="#GM_24x_5">GM_24x_5</a></li>
+</ul>
+<h2 id="tooth-count-55">tooth count 55<a class="headerlink" href="#tooth-count-55" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#GM_60_2_2_2">GM_60_2_2_2</a></li>
+</ul>
+<h2 id="tooth-count-58">tooth count 58<a class="headerlink" href="#tooth-count-58" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#TOOTHED_WHEEL_60_2">TOOTHED_WHEEL_60_2</a></li>
+</ul>
+<h2 id="tooth-count-60">tooth count 60<a class="headerlink" href="#tooth-count-60" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#36_2_2_2">36_2_2_2</a></li>
+<li><a href="#NISSAN_VQ35">NISSAN_VQ35</a></li>
+<li><a href="#SUBARU_EZ30">SUBARU_EZ30</a></li>
+</ul>
+<h2 id="tooth-count-62">tooth count 62<a class="headerlink" href="#tooth-count-62" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#DODGE_NEON_2003_CRANK">DODGE_NEON_2003_CRANK</a></li>
+</ul>
+<h2 id="tooth-count-64">tooth count 64<a class="headerlink" href="#tooth-count-64" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#36_2_1_1">36_2_1_1</a></li>
+<li><a href="#JEEP_EVD_36_2_2">JEEP_EVD_36_2_2</a></li>
+<li><a href="#NISSAN_HR">NISSAN_HR</a></li>
+<li><a href="#NISSAN_MR18_CRANK">NISSAN_MR18_CRANK</a></li>
+<li><a href="#NISSAN_QR25">NISSAN_QR25</a></li>
+<li><a href="#NISSAN_VK56DE">NISSAN_VK56DE</a></li>
+<li><a href="#NISSAN_VK56DE_CAM">NISSAN_VK56DE_CAM</a></li>
+<li><a href="#ROVER_K">ROVER_K</a></li>
+</ul>
+<h2 id="tooth-count-66">tooth count 66<a class="headerlink" href="#tooth-count-66" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#36_2_1">36_2_1</a></li>
+</ul>
+<h2 id="tooth-count-71">tooth count 71<a class="headerlink" href="#tooth-count-71" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#2JZ_3_34_SIMULATION_ONLY">2JZ_3_34_SIMULATION_ONLY</a></li>
+</ul>
+<h2 id="tooth-count-84">tooth count 84<a class="headerlink" href="#tooth-count-84" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#RENIX_44_2_2">RENIX_44_2_2</a></li>
+</ul>
+<h2 id="tooth-count-116">tooth count 116<a class="headerlink" href="#tooth-count-116" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#60_2_2_F3R">60_2_2_F3R</a></li>
+<li><a href="#60_2_WRONG_POLARITY">60_2_WRONG_POLARITY</a></li>
+</ul>
+<h2 id="tooth-count-120">tooth count 120<a class="headerlink" href="#tooth-count-120" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#JEEPRENIX_66_2_2_2">JEEPRENIX_66_2_2_2</a></li>
+</ul>
+<h2 id="tooth-count-126">tooth count 126<a class="headerlink" href="#tooth-count-126" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#RENIX_66_2_2_2">RENIX_66_2_2_2</a></li>
+</ul>
+<h2 id="tooth-count-272">tooth count 272<a class="headerlink" href="#tooth-count-272" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#TRI_TACH">TRI_TACH</a></li>
+</ul>
+<h1 id="actual-wheels">Actual wheels<a class="headerlink" href="#actual-wheels" title="Permanent link">&para;</a></h1>
+<h2 id="toothed_wheel_60_2">TOOTHED_WHEEL_60_2<a class="headerlink" href="#toothed_wheel_60_2" title="Permanent link">&para;</a></h2>
+<p>60/2</p>
+<h3 id="toothed_wheel_60_3">TOOTHED_WHEEL_60_2<a class="headerlink" href="#toothed_wheel_60_3" title="Permanent link">&para;</a></h3>
+<p>If you also have a cam sensor somewhere, see <a href="../VVT">VVT</a>.</p>
+<p><img alt="60/2" src="../Images/triggers/trigger_TT_TOOTHED_WHEEL_60_2.png" /></p>
+<h2 id="toothed_wheel_32_2">TOOTHED_WHEEL_32_2<a class="headerlink" href="#toothed_wheel_32_2" title="Permanent link">&para;</a></h2>
+<h3 id="toothed_wheel_32_3">TOOTHED_WHEEL_32_2<a class="headerlink" href="#toothed_wheel_32_3" title="Permanent link">&para;</a></h3>
+<p>32/2</p>
+<p><img alt="36/1" src="../Images/triggers/trigger_TT_TOOTHED_WHEEL_32_2.png" /></p>
+<h2 id="toothed_wheel_36_1">TOOTHED_WHEEL_36_1<a class="headerlink" href="#toothed_wheel_36_1" title="Permanent link">&para;</a></h2>
+<h3 id="toothed_wheel_36_2">TOOTHED_WHEEL_36_1<a class="headerlink" href="#toothed_wheel_36_2" title="Permanent link">&para;</a></h3>
+<p>36/1</p>
+<p><img alt="36/1" src="../Images/triggers/trigger_TT_TOOTHED_WHEEL_36_1.png" /></p>
+<p>Note that if your timing wheel was originally set up to run with a Ford EDIS-4 based ignition, you need to set the Trigger-&gt;Trigger Angle Advance setting to 90 degrees, as the EDIS-4 wants the reference missing tooth at 90 degrees BTDC.</p>
+<p><img src="https://raw.githubusercontent.com/wiki/rusefi/rusefi/Images/TS/TunerStudio_trigger_advance.png" alt="TunerStudio Trigger Angle Advance" width="416"></p>
+<h2 id="toothed_wheel_36_3">TOOTHED_WHEEL_36_2<a class="headerlink" href="#toothed_wheel_36_3" title="Permanent link">&para;</a></h2>
+<h3 id="toothed_wheel_36_4">TOOTHED_WHEEL_36_2<a class="headerlink" href="#toothed_wheel_36_4" title="Permanent link">&para;</a></h3>
+<p>36/2</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_TOOTHED_WHEEL_36_2.png" /></p>
+<p>See the <a href="../Trigger-Configuration-Guide#case-study-36-2-cranking-gaps-exceed-the-default-window">36-2 cranking case study</a> for an example where the tooth count is correct but the measured gap ratio exceeds the decoder's default window, with instructions for finding defaults and testing custom gaps.</p>
+<h2 id="vvt_bosch_quick_start">VVT_BOSCH_QUICK_START<a class="headerlink" href="#vvt_bosch_quick_start" title="Permanent link">&para;</a></h2>
+<p>Bosch Quick Start</p>
+<p>If the trigger seems to spin backwards, change from Rising edge to Falling edge and vice versa in the trigger setup in TunerStudio. For more Info see <a href="https://rusefi.com/forum/viewtopic.php?f=17&amp;t=2977">this forum thread</a>.</p>
+<p>Also known as GM 4X in GM world.</p>
+<h3 id="vvt_bosch_quick_start_1">VVT_BOSCH_QUICK_START<a class="headerlink" href="#vvt_bosch_quick_start_1" title="Permanent link">&para;</a></h3>
+<p>Bosch loves this shape, tons of German and GM vehicles use it.</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_BOSCH_QUICK_START.png" /></p>
+<h2 id="bmw">BMW<a class="headerlink" href="#bmw" title="Permanent link">&para;</a></h2>
+<h3 id="bmw_vanos_reluctor">BMW_VANOS_RELUCTOR<a class="headerlink" href="#bmw_vanos_reluctor" title="Permanent link">&para;</a></h3>
+<p><img alt="trigger_TT_BMW_VANOS_RELUCTOR" src="../Images/triggers/trigger_TT_BMW_VANOS_RELUCTOR.png" /></p>
+<h2 id="honda">Honda<a class="headerlink" href="#honda" title="Permanent link">&para;</a></h2>
+<h3 id="12-crank24-crank">12 crank/24 crank<a class="headerlink" href="#12-crank24-crank" title="Permanent link">&para;</a></h3>
+<p>Similar but different from "Custom 12/0":</p>
+<ul>
+<li>"Custom 12/0" synchronizes on any tooth relying on a distributor</li>
+<li>"12crank/24cam" is a special popular trigger which depends on a cam sensor for engine phase detection.</li>
+</ul>
+<p><a href="https://github.com/rusefi/rusefi_documentation/issues/227">temporary link for Honda 12</a></p>
+<h3 id="honda_k_crank_12_1">HONDA_K_CRANK_12_1<a class="headerlink" href="#honda_k_crank_12_1" title="Permanent link">&para;</a></h3>
+<p>Honda K 1/12 Crankshaft</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_HONDA_K_CRANK_12_1.png" /></p>
+<p>Honda K 4+1</p>
+<h3 id="honda_k_cam_4_1">HONDA_K_CAM_4_1<a class="headerlink" href="#honda_k_cam_4_1" title="Permanent link">&para;</a></h3>
+<p>Honda K Exhaust Camshaft</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_HONDA_K_CAM_4_1.png" /></p>
+<h3 id="honda_cbr_600">HONDA_CBR_600<a class="headerlink" href="#honda_cbr_600" title="Permanent link">&para;</a></h3>
+<p>Honda CBR600</p>
+<p><img alt="Honda CBR600" src="../Images/triggers/trigger_TT_HONDA_CBR_600.png" /></p>
+<p><img alt="image" src="../Images/TS/TunerStudio_triggers.png" /></p>
+<h3 id="honda_j30a2_24_1_1">HONDA_J30A2_24_1_1<a class="headerlink" href="#honda_j30a2_24_1_1" title="Permanent link">&para;</a></h3>
+<p>Honda J30</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_HONDA_J30A2_24_1_1.png" /></p>
+<h2 id="mazda">Mazda<a class="headerlink" href="#mazda" title="Permanent link">&para;</a></h2>
+<h3 id="mazda_sohc_4">MAZDA_SOHC_4<a class="headerlink" href="#mazda_sohc_4" title="Permanent link">&para;</a></h3>
+<p>Mazda Protege SOHC</p>
+<p><img alt="Mazda Protege SOHC" src="../Images/triggers/trigger_TT_MAZDA_SOHC_4.png" /></p>
+<p>Mazda Miata NA</p>
+<h3 id="mazda_miata_na">MAZDA_MIATA_NA<a class="headerlink" href="#mazda_miata_na" title="Permanent link">&para;</a></h3>
+<p>Also used on some Mitsubishi like 4g18 4g93</p>
+<p><img alt="Mazda Miata NA" src="../Images/triggers/trigger_TT_MAZDA_MIATA_NA.png" /></p>
+<h3 id="mazda_miata_nb1">MAZDA_MIATA_NB1<a class="headerlink" href="#mazda_miata_nb1" title="Permanent link">&para;</a></h3>
+<p>Mazda Miata NB</p>
+<p><img alt="Mazda Miata NB1" src="../Images/triggers/trigger_TT_MAZDA_MIATA_NB1.png" /></p>
+<p>Mazda Miata NB2</p>
+<h3 id="miata_vvt">MIATA_VVT<a class="headerlink" href="#miata_vvt" title="Permanent link">&para;</a></h3>
+<p>Crank</p>
+<p><img alt="Mazda Miata NB1" src="../Images/triggers/trigger_TT_MIATA_VVT.png" /></p>
+<h3 id="vvt_miata_nb">VVT_MIATA_NB<a class="headerlink" href="#vvt_miata_nb" title="Permanent link">&para;</a></h3>
+<p>Cam</p>
+<p><img alt="Mazda Miata NB1" src="../Images/triggers/trigger_TT_VVT_MIATA_NB.png" /></p>
+<h2 id="mazda-miata-nc">Mazda Miata NC<a class="headerlink" href="#mazda-miata-nc" title="Permanent link">&para;</a></h2>
+<p>See 36-2-2-2</p>
+<h3 id="mazda_dohc_1_4">MAZDA_DOHC_1_4<a class="headerlink" href="#mazda_dohc_1_4" title="Permanent link">&para;</a></h3>
+<p>Mazda Protege 1993 DOHC</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_MAZDA_DOHC_1_4.png" /></p>
+<h3 id="ford_aspire">FORD_ASPIRE<a class="headerlink" href="#ford_aspire" title="Permanent link">&para;</a></h3>
+<p>Mazda 121/Ford Aspire</p>
+<p><img alt="Ford Aspire" src="../Images/triggers/trigger_TT_FORD_ASPIRE.png" /></p>
+<p>Mazda SKYACTIV</p>
+<p>Also Miata NC etc</p>
+<h3 id="vvt_mazda_skyactiv">VVT_MAZDA_SKYACTIV<a class="headerlink" href="#vvt_mazda_skyactiv" title="Permanent link">&para;</a></h3>
+<p>TODO maybe make it a bit more straight, maybe it's good enough</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_MAZDA_SKYACTIV.png" /></p>
+<h3 id="vvt_mazda_l">VVT_MAZDA_L<a class="headerlink" href="#vvt_mazda_l" title="Permanent link">&para;</a></h3>
+<p>Mazda L VVT</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_MAZDA_L.png" /></p>
+<h2 id="gm">GM<a class="headerlink" href="#gm" title="Permanent link">&para;</a></h2>
+<h3 id="gm_4x">GM_4X<a class="headerlink" href="#gm_4x" title="Permanent link">&para;</a></h3>
+<p>GM 4X is same as Bosch Quick Start, which we have!</p>
+<h3 id="gm_7x">GM_7X<a class="headerlink" href="#gm_7x" title="Permanent link">&para;</a></h3>
+<p>GM 7x</p>
+<p><img alt="GM 7x" src="../Images/triggers/trigger_TT_GM_7X.png" /></p>
+<h3 id="gm_24x_3">GM_24x_3<a class="headerlink" href="#gm_24x_3" title="Permanent link">&para;</a></h3>
+<p>GM LS 24x</p>
+<h3 id="gm_24x_5">GM_24x_5<a class="headerlink" href="#gm_24x_5" title="Permanent link">&para;</a></h3>
+<p>GM_24x_3</p>
+<h3 id="gm_24x_4">GM_24x_3<a class="headerlink" href="#gm_24x_4" title="Permanent link">&para;</a></h3>
+<p>See <a href="https://github.com/rusefi/rusefi/pull/4140">https://github.com/rusefi/rusefi/pull/4140</a></p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_GM_24x_3.png" /></p>
+<h3 id="gm_24x_6">GM_24x_5<a class="headerlink" href="#gm_24x_6" title="Permanent link">&para;</a></h3>
+<p><img alt="x" src="../Images/triggers/trigger_TT_GM_24x_5.png" /></p>
+<p>GM 60/2/2/2</p>
+<h3 id="gm_60_2_2_2">GM_60_2_2_2<a class="headerlink" href="#gm_60_2_2_2" title="Permanent link">&para;</a></h3>
+<p>GM/Daewoo Distributor F8CV</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_GM_60_2_2_2.png" /></p>
+<h2 id="jeep">Jeep<a class="headerlink" href="#jeep" title="Permanent link">&para;</a></h2>
+<h3 id="jeep_18_2_2_2">JEEP_18_2_2_2<a class="headerlink" href="#jeep_18_2_2_2" title="Permanent link">&para;</a></h3>
+<p>Jeep 18-2-2-2</p>
+<p><img alt="Jeep 18-2-2-2" src="../Images/triggers/trigger_TT_JEEP_18_2_2_2.png" /></p>
+<h3 id="jeep_4_cyl">JEEP_4_CYL<a class="headerlink" href="#jeep_4_cyl" title="Permanent link">&para;</a></h3>
+<p>Jeep 4 cyl</p>
+<p><img alt="Jeep 4-cyl" src="../Images/triggers/trigger_TT_JEEP_4_CYL.png" /></p>
+<p>Renix 44/2/2</p>
+<h3 id="renix_44_2_2">RENIX_44_2_2<a class="headerlink" href="#renix_44_2_2" title="Permanent link">&para;</a></h3>
+<p>Also used on Renault 5</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_RENIX_44_2_2.png" /></p>
+<p>Renix 66/2/2/2</p>
+<h3 id="renix_66_2_2_2">RENIX_66_2_2_2<a class="headerlink" href="#renix_66_2_2_2" title="Permanent link">&para;</a></h3>
+<p>We suspect that JEEPRENIX_66_2_2_2 is correct while this one here is broken VR polarity?</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_RENIX_66_2_2_2.png" /></p>
+<h3 id="jeeprenix_66_2_2_2">JEEPRENIX_66_2_2_2<a class="headerlink" href="#jeeprenix_66_2_2_2" title="Permanent link">&para;</a></h3>
+<p>JEEP RENIX 66/2/2/2</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_JEEPRENIX_66_2_2_2.png" /></p>
+<h3 id="jeep_evd_36_2_2">JEEP_EVD_36_2_2<a class="headerlink" href="#jeep_evd_36_2_2" title="Permanent link">&para;</a></h3>
+<p>JEEP EVD 36/2/2</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_JEEP_EVD_36_2_2.png" /></p>
+<h2 id="subaru">Subaru<a class="headerlink" href="#subaru" title="Permanent link">&para;</a></h2>
+<h3 id="subaru_7_6">SUBARU_7_6<a class="headerlink" href="#subaru_7_6" title="Permanent link">&para;</a></h3>
+<p>Subaru 7+6 tooth</p>
+<p><img alt="Subaru 7+6" src="../Images/triggers/trigger_TT_SUBARU_7_6.png" /></p>
+<h3 id="subaru_7_6_crank">SUBARU_7_6_CRANK<a class="headerlink" href="#subaru_7_6_crank" title="Permanent link">&para;</a></h3>
+<p>Subaru 7+6 tooth only crankshaft sensor</p>
+<p><img alt="Subaru 7+6 crank only" src="../Images/triggers/trigger_TT_SUBARU_7_6_CRANK.png" /></p>
+<p>36/2/2/2</p>
+<p>Might also be used on some Daihatsu, Nissan and Mazda RX8/MZR/Miata NC.</p>
+<h3 id="36_2_2_2">36_2_2_2<a class="headerlink" href="#36_2_2_2" title="Permanent link">&para;</a></h3>
+<p>Also G13/G16/M13/M15 Suzuki.</p>
+<p><img alt="36/2/2" src="../Images/triggers/trigger_TT_36_2_2_2.png" /></p>
+<h3 id="subaru_ez30">SUBARU_EZ30<a class="headerlink" href="#subaru_ez30" title="Permanent link">&para;</a></h3>
+<p>Subaru EZ30 variation of 36/2/2/2</p>
+<p><img alt="!" src="../Images/triggers/trigger_TT_SUBARU_EZ30.png" /></p>
+<h3 id="subaru_svx">SUBARU_SVX<a class="headerlink" href="#subaru_svx" title="Permanent link">&para;</a></h3>
+<p>Subaru SVX</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_SUBARU_SVX.png" /></p>
+<h3 id="subaru_svx_crank_1">SUBARU_SVX_CRANK_1<a class="headerlink" href="#subaru_svx_crank_1" title="Permanent link">&para;</a></h3>
+<p>Subaru SVX Crank</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_SUBARU_SVX_CRANK_1.png" /></p>
+<h3 id="subaru_svx_cam_vvt">SUBARU_SVX_CAM_VVT<a class="headerlink" href="#subaru_svx_cam_vvt" title="Permanent link">&para;</a></h3>
+<p>Subaru SVX Cam</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_SUBARU_SVX_CAM_VVT.png" /></p>
+<h3 id="vvt_subaru_7_without_6">VVT_SUBARU_7_WITHOUT_6<a class="headerlink" href="#vvt_subaru_7_without_6" title="Permanent link">&para;</a></h3>
+<p>Subaru 7+6 Without 6</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_SUBARU_7_WITHOUT_6.png" /></p>
+<h2 id="chrysler">Chrysler<a class="headerlink" href="#chrysler" title="Permanent link">&para;</a></h2>
+<h3 id="chrysler_phaser">CHRYSLER_PHASER<a class="headerlink" href="#chrysler_phaser" title="Permanent link">&para;</a></h3>
+<p>VVT</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_CHRYSLER_PHASER.png" /></p>
+<h3 id="dodge_neon_1995">DODGE_NEON_1995<a class="headerlink" href="#dodge_neon_1995" title="Permanent link">&para;</a></h3>
+<p>Dodge Neon 1995</p>
+<p><img alt="Dodge Neon 1995" src="../Images/triggers/trigger_TT_DODGE_NEON_1995.png" /></p>
+<h3 id="dodge_neon_1995_only_crank">DODGE_NEON_1995_ONLY_CRANK<a class="headerlink" href="#dodge_neon_1995_only_crank" title="Permanent link">&para;</a></h3>
+<p>Dodge Neon 1995 only crankshaft sensor</p>
+<p><img alt="Dodge Neon 1995 crank only" src="../Images/triggers/trigger_TT_DODGE_NEON_1995_ONLY_CRANK.png" /></p>
+<p>Dodge Hemi and SRT4</p>
+<h3 id="chrysler_ngc_36_2_2">CHRYSLER_NGC_36_2_2<a class="headerlink" href="#chrysler_ngc_36_2_2" title="Permanent link">&para;</a></h3>
+<p><em>Maybe broken? Probably broken?</em></p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_CHRYSLER_NGC_36_2_2.png" /></p>
+<h3 id="dodge_ram">DODGE_RAM<a class="headerlink" href="#dodge_ram" title="Permanent link">&para;</a></h3>
+<p>Dodge Ram</p>
+<p><img alt="Dodge Ram" src="../Images/triggers/trigger_TT_DODGE_RAM.png" /></p>
+<p>Dodge Neon 2003</p>
+<h3 id="dodge_neon_2003_cam">DODGE_NEON_2003_CAM<a class="headerlink" href="#dodge_neon_2003_cam" title="Permanent link">&para;</a></h3>
+<p>Chrysler NGC 4 cylinder</p>
+<p><img alt="Dodge Neon 2003" src="../Images/triggers/trigger_TT_DODGE_NEON_2003_CAM.png" /></p>
+<p>Dodge Stratus</p>
+<h3 id="dodge_stratus">DODGE_STRATUS<a class="headerlink" href="#dodge_stratus" title="Permanent link">&para;</a></h3>
+<p>Chrysler NGC 6 cylinder</p>
+<p><img alt="Dodge Stratus" src="../Images/triggers/trigger_TT_DODGE_STRATUS.png" /></p>
+<h2 id="vagvwaudi">VAG/VW/Audi<a class="headerlink" href="#vagvwaudi" title="Permanent link">&para;</a></h2>
+<h3 id="18t">1.8t<a class="headerlink" href="#18t" title="Permanent link">&para;</a></h3>
+<p>For cam trigger support check <a href="#vvt_bosch_quick_start">Bosch Quick Start</a> if it is the '2 wide gaps 2 small gaps' cam trigger wheel, some earlier models instead use a cam trigger wheel with 1 missing tooth which can simply use single tooth trigger.</p>
+<h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
+<p>60 degree tooth</p>
+<h3 id="60deg_tooth">60DEG_TOOTH<a class="headerlink" href="#60deg_tooth" title="Permanent link">&para;</a></h3>
+<p>Sovek, Saruman ignition blind type</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_60DEG_TOOTH.png" /></p>
+<p>Renault F</p>
+<h3 id="60_2_2_f3r">60_2_2_F3R<a class="headerlink" href="#60_2_2_f3r" title="Permanent link">&para;</a></h3>
+<p>A bit of a 60/2/2</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_60_2_2_F3R.png" /></p>
+<p>Tri-Tach</p>
+<h3 id="tri_tach">TRI_TACH<a class="headerlink" href="#tri_tach" title="Permanent link">&para;</a></h3>
+<p>Old Audi 5 cylinder: does not work, no priority to make it work - that one needs custom handling</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_TRI_TACH.png" /></p>
+<h3 id="suzuki_36_2_2">SUZUKI_36_2_2<a class="headerlink" href="#suzuki_36_2_2" title="Permanent link">&para;</a></h3>
+<p>Select <strong>36-2-2 Suzuki</strong> for the crank pattern with groups of 10 and 22 teeth,
+separated by two missing teeth each. Connect it to the primary trigger input
+and leave Trigger Gap Override disabled. The decoder uses rising edges only;
+configure signal polarity to match the reference waveform. Full 720-degree
+phase requires a separate compatible cam/phase configuration.</p>
+<p>This definition uses a <strong>75-degree internal TDC baseline</strong>, whose physical TDC
+relationship is unverified. The contributor reported successful operation of
+the adapted waveform with the original 135-degree baseline and a 200-degree
+TunerStudio offset. Recheck the offset and actual timing when selecting this
+new definition; the old 200-degree value is not established for the new baseline.</p>
+<p>See <a href="https://github.com/rusefi/rusefi/blob/master/docs/triggers/suzuki-36-2-2.md">36-2-2 Suzuki configuration and validation notes</a>
+for geometry, setup and the remaining engine checks. Selecting this trigger
+does not install an engine base tune.</p>
+<h3 id="suzuki_g13b">SUZUKI_G13B<a class="headerlink" href="#suzuki_g13b" title="Permanent link">&para;</a></h3>
+<p>Suzuki G13B</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_SUZUKI_G13B.png" /></p>
+<h3 id="suzuki_k6a">SUZUKI_K6A<a class="headerlink" href="#suzuki_k6a" title="Permanent link">&para;</a></h3>
+<p>Suzuki K6A</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_SUZUKI_K6A.png" /></p>
+<h3 id="universal-skipped-wheel">Universal skipped wheel<a class="headerlink" href="#universal-skipped-wheel" title="Permanent link">&para;</a></h3>
+<p>A basic wheel - assumes equally spaced teeth with a number of missing teeth.
+Tuner studio allows up to 500 teeth with 500 missing - functional limits are not tested.</p>
+<h3 id="vvt_barra_3_plus_1">VVT_BARRA_3_PLUS_1<a class="headerlink" href="#vvt_barra_3_plus_1" title="Permanent link">&para;</a></h3>
+<p>Ford Barra VVT</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_BARRA_3_PLUS_1.png" /></p>
+<h3 id="vvt_ford_coyote">VVT_FORD_COYOTE<a class="headerlink" href="#vvt_ford_coyote" title="Permanent link">&para;</a></h3>
+<p>Ford Coyote VVT</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_FORD_COYOTE.png" /></p>
+<p>Daihatsu</p>
+<h3 id="daihatsu_3_cyl">DAIHATSU_3_CYL<a class="headerlink" href="#daihatsu_3_cyl" title="Permanent link">&para;</a></h3>
+<p>3 cylinder</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_DAIHATSU_3_CYL.png" /></p>
+<h3 id="daihatsu_4_cyl">DAIHATSU_4_CYL<a class="headerlink" href="#daihatsu_4_cyl" title="Permanent link">&para;</a></h3>
+<p>4 cylinder, maybe Suzuki M16a as well?</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_DAIHATSU_4_CYL.png" /></p>
+<h3 id="benelli_tre">BENELLI_TRE<a class="headerlink" href="#benelli_tre" title="Permanent link">&para;</a></h3>
+<p>Benelli Tre</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_BENELLI_TRE.png" /></p>
+<h3 id="ford_st170">FORD_ST170<a class="headerlink" href="#ford_st170" title="Permanent link">&para;</a></h3>
+<p>Ford ST170</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_FORD_ST170.png" /></p>
+<h3 id="one">ONE<a class="headerlink" href="#one" title="Permanent link">&para;</a></h3>
+<p>One tooth</p>
+<p><img alt="One Tooth" src="../Images/triggers/trigger_TT_ONE.png" /></p>
+<h3 id="three">THREE<a class="headerlink" href="#three" title="Permanent link">&para;</a></h3>
+<p>Three Teeth</p>
+<p><img alt="Three Teeth" src="../Images/triggers/trigger_TT_THREE.png" /></p>
+<h2 id="mitsubishi">Mitsubishi<a class="headerlink" href="#mitsubishi" title="Permanent link">&para;</a></h2>
+<h3 id="3_tooth_crank">3_TOOTH_CRANK<a class="headerlink" href="#3_tooth_crank" title="Permanent link">&para;</a></h3>
+<p>3 tooth crank</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_3_TOOTH_CRANK.png" /></p>
+<h3 id="mitsubishi_1">MITSUBISHI<a class="headerlink" href="#mitsubishi_1" title="Permanent link">&para;</a></h3>
+<p>4G93</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_MITSUBISHI.png" /></p>
+<p>4G63</p>
+<h3 id="mitsu_4g63_crank">MITSU_4G63_CRANK<a class="headerlink" href="#mitsu_4g63_crank" title="Permanent link">&para;</a></h3>
+<p>Crank</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_MITSU_4G63_CRANK.png" /></p>
+<h3 id="mitsu_4g63_cam">MITSU_4G63_CAM<a class="headerlink" href="#mitsu_4g63_cam" title="Permanent link">&para;</a></h3>
+<p>Cam</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_MITSU_4G63_CAM.png" /></p>
+<p>36-2-1-1</p>
+<h3 id="36_2_1_1">36_2_1_1<a class="headerlink" href="#36_2_1_1" title="Permanent link">&para;</a></h3>
+<p>Does not seem to work on v6 at the moment :( 6g72 and/or 6g75? 3000gt?</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_36_2_1_1.png" /></p>
+<p>36-2-1</p>
+<h3 id="36_2_1">36_2_1<a class="headerlink" href="#36_2_1" title="Permanent link">&para;</a></h3>
+<p>For example 4B11 4G15 4G69</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_36_2_1.png" /></p>
+<h3 id="vvt_mitsubishi_3a92">VVT_MITSUBISHI_3A92<a class="headerlink" href="#vvt_mitsubishi_3a92" title="Permanent link">&para;</a></h3>
+<p>3A92 VVT</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_MITSUBISHI_3A92.png" /></p>
+<p>4G69 VVT</p>
+<p>Same as 4G15</p>
+<h3 id="vvt_mitsubishi_4g69">VVT_MITSUBISHI_4G69<a class="headerlink" href="#vvt_mitsubishi_4g69" title="Permanent link">&para;</a></h3>
+<p>Could match 4A90 as well!</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_MITSUBISHI_4G69.png" /></p>
+<h3 id="vvt_mitsu_6g72">VVT_MITSU_6G72<a class="headerlink" href="#vvt_mitsu_6g72" title="Permanent link">&para;</a></h3>
+<p>6G72 Cam</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_MITSU_6G72.png" /></p>
+<p>Use this cam trigger with special 3+0 symmetrical crank trigger.</p>
+<p><img alt="image" src="../Images/TS/3000gt_trigger_offset_setup.png" /></p>
+<h2 id="nissan">Nissan<a class="headerlink" href="#nissan" title="Permanent link">&para;</a></h2>
+<h3 id="nissan_qr25">NISSAN_QR25<a class="headerlink" href="#nissan_qr25" title="Permanent link">&para;</a></h3>
+<p>QR25 crank, 36-2-2 (two groups of 16 teeth).</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_QR25.png" /></p>
+<h3 id="nissan_hr">NISSAN_HR<a class="headerlink" href="#nissan_hr" title="Permanent link">&para;</a></h3>
+<p>HR crank</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_HR.png" /></p>
+<h3 id="nissan_vk56de">NISSAN_VK56DE<a class="headerlink" href="#nissan_vk56de" title="Permanent link">&para;</a></h3>
+<p><img alt="VK56DE crank trigger" src="../Images/triggers/trigger_TT_NISSAN_VK56DE.png" /></p>
+<p>Crank wheel with two groups of 17 teeth, with one missing tooth every 180 crank degrees.</p>
+<h3 id="nissan_vk56de_cam">NISSAN_VK56DE_CAM<a class="headerlink" href="#nissan_vk56de_cam" title="Permanent link">&para;</a></h3>
+<p><img alt="VK56DE PHASE cam trigger" src="../Images/triggers/trigger_TT_NISSAN_VK56DE_CAM.png" /></p>
+<p>PHASE sensor: 1-3-4-2 groups every 180 crank degrees, decoded on rising edges.
+Cam mode: <strong>Nissan VK56DE PHASE</strong>. Nominal geometry inferred from a
+<a href="https://rotkee.com/en/wavebase/good-timing-ckp-cmp-signal-nissan-titan-2003-2015?system=51">VK56DE capture</a>; physical TDC remains unverified.</p>
+<h3 id="nissan_mr18_cam_vvt">NISSAN_MR18_CAM_VVT<a class="headerlink" href="#nissan_mr18_cam_vvt" title="Permanent link">&para;</a></h3>
+<p>QR/MR cam</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_MR18_CAM_VVT.png" /></p>
+<h3 id="nissan_vq35">NISSAN_VQ35<a class="headerlink" href="#nissan_vq35" title="Permanent link">&para;</a></h3>
+<p>VQ35 crank</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_VQ35.png" /></p>
+<h3 id="vvt_nissan_vq35">VVT_NISSAN_VQ35<a class="headerlink" href="#vvt_nissan_vq35" title="Permanent link">&para;</a></h3>
+<p>VQ cam</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_NISSAN_VQ35.png" /></p>
+<h3 id="nissan_vq30">NISSAN_VQ30<a class="headerlink" href="#nissan_vq30" title="Permanent link">&para;</a></h3>
+<p>VQ30</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_VQ30.png" /></p>
+<h3 id="nissan_sr20ve">NISSAN_SR20VE<a class="headerlink" href="#nissan_sr20ve" title="Permanent link">&para;</a></h3>
+<p>360 slot trigger is too weird, no plans to support it.</p>
+<p><img alt="Nissan" src="../Images/triggers/trigger_TT_NISSAN_SR20VE.png" /></p>
+<h3 id="nissan_k11">NISSAN_K11<a class="headerlink" href="#nissan_k11" title="Permanent link">&para;</a></h3>
+<p>Nissan K11</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_K11.png" /></p>
+<h3 id="nissan_hr_cam_in">NISSAN_HR_CAM_IN<a class="headerlink" href="#nissan_hr_cam_in" title="Permanent link">&para;</a></h3>
+<p>Nissan HR Cam IN</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NISSAN_HR_CAM_IN.png" /></p>
+<h2 id="60_2_wrong_polarity">60_2_WRONG_POLARITY<a class="headerlink" href="#60_2_wrong_polarity" title="Permanent link">&para;</a></h2>
+<p>60-2 with flipped wires</p>
+<p>For historical reasons we support wrongfully wired 60-2</p>
+<h3 id="60_2_wrong_polarity_1">60_2_WRONG_POLARITY<a class="headerlink" href="#60_2_wrong_polarity_1" title="Permanent link">&para;</a></h3>
+<p>See also <a href="../All-Supported-Triggers#toothed_wheel_60_2">Universal True 60/2</a></p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_60_2_WRONG_POLARITY.png" /></p>
+<h3 id="toyota">Toyota<a class="headerlink" href="#toyota" title="Permanent link">&para;</a></h3>
+<h2 id="toyota-2jz">Toyota 2JZ<a class="headerlink" href="#toyota-2jz" title="Permanent link">&para;</a></h2>
+<p>1/12 version</p>
+<p>2JZ would use global trigger offset 65</p>
+<h3 id="12_tooth_crank">12_TOOTH_CRANK<a class="headerlink" href="#12_tooth_crank" title="Permanent link">&para;</a></h3>
+<p>Use this with "Single Tooth First Half" VVT mode for cam input</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_12_TOOTH_CRANK.png" /></p>
+<h3 id="334-version">3/34 version<a class="headerlink" href="#334-version" title="Permanent link">&para;</a></h3>
+<p>Use skipped wheel for crank and "Toyota 3 Tooth" previously known as "VVT: 2JZ" for cam.</p>
+<h2 id="vvt-3-0-toyota-3-tooth-previously-known-as-vvt-2jz">VVT 3-0 "Toyota 3 Tooth" previously known as "VVT: 2JZ"<a class="headerlink" href="#vvt-3-0-toyota-3-tooth-previously-known-as-vvt-2jz" title="Permanent link">&para;</a></h2>
+<p>This one is pretty special - it has extra setting for position. At the moment this one is only adjustable on first cam.</p>
+<p><img alt="TunerStudio Cam Mode Toyota 3 Tooth" src="../Images/TS/TunerStudio_trigger_toyota3tooth.png" /></p>
+<h2 id="vvt_toyota_4_1">VVT_TOYOTA_4_1<a class="headerlink" href="#vvt_toyota_4_1" title="Permanent link">&para;</a></h2>
+<h3 id="vvt_toyota_4_2">VVT_TOYOTA_4_1<a class="headerlink" href="#vvt_toyota_4_2" title="Permanent link">&para;</a></h3>
+<p>VVT 4-1</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_TOYOTA_4_1.png" /></p>
+<h2 id="vvt_toyota_3_tooth">VVT_TOYOTA_3_TOOTH<a class="headerlink" href="#vvt_toyota_3_tooth" title="Permanent link">&para;</a></h2>
+<h3 id="vvt_toyota_3_tooth_1">VVT_TOYOTA_3_TOOTH<a class="headerlink" href="#vvt_toyota_3_tooth_1" title="Permanent link">&para;</a></h3>
+<p>VVT 3-0 "Toyota 3 Tooth" previously known as "VVT: 2JZ"</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_VVT_TOYOTA_3_TOOTH.png" /></p>
+<h2 id="toyota_3_tooth_uz">TOYOTA_3_TOOTH_UZ<a class="headerlink" href="#toyota_3_tooth_uz" title="Permanent link">&para;</a></h2>
+<h3 id="toyota_3_tooth_uz_1">TOYOTA_3_TOOTH_UZ<a class="headerlink" href="#toyota_3_tooth_uz_1" title="Permanent link">&para;</a></h3>
+<p>Toyota 3-0 UZ</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_TOYOTA_3_TOOTH_UZ.png" /></p>
+<h2 id="skoda_favorit">SKODA_FAVORIT<a class="headerlink" href="#skoda_favorit" title="Permanent link">&para;</a></h2>
+<h3 id="skoda_favorit_1">SKODA_FAVORIT<a class="headerlink" href="#skoda_favorit_1" title="Permanent link">&para;</a></h3>
+<p>Skoda Favorit</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_SKODA_FAVORIT.png" /></p>
+<h3 id="narrow_single_tooth">NARROW_SINGLE_TOOTH<a class="headerlink" href="#narrow_single_tooth" title="Permanent link">&para;</a></h3>
+<p>Narrow Single Tooth</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_NARROW_SINGLE_TOOTH.png" /></p>
+<h3 id="half_moon">HALF_MOON<a class="headerlink" href="#half_moon" title="Permanent link">&para;</a></h3>
+<p>Half Moon</p>
+<p><img alt="x" src="../Images/triggers/trigger_TT_HALF_MOON.png" /></p>
+<h2 id="ford_tfi_pip_6">FORD_TFI_PIP_6<a class="headerlink" href="#ford_tfi_pip_6" title="Permanent link">&para;</a></h2>
+<h3 id="ford_tfi_pip_7">FORD_TFI_PIP_6<a class="headerlink" href="#ford_tfi_pip_7" title="Permanent link">&para;</a></h3>
+<p>Ford PIP 6 cylinders</p>
+<p><img alt="Ford PIP" src="../Images/triggers/trigger_TT_FORD_TFI_PIP_6.png" /></p>
+<h2 id="ford_tfi_pip_8">FORD_TFI_PIP_8<a class="headerlink" href="#ford_tfi_pip_8" title="Permanent link">&para;</a></h2>
+<h3 id="ford_tfi_pip_9">FORD_TFI_PIP_8<a class="headerlink" href="#ford_tfi_pip_9" title="Permanent link">&para;</a></h3>
+<p>Ford PIP 8 cylinders</p>
+<p><img alt="Ford PIP" src="../Images/triggers/trigger_TT_FORD_TFI_PIP_8.png" /></p>
+<h2 id="unknown-trigger-type">Unknown trigger type<a class="headerlink" href="#unknown-trigger-type" title="Permanent link">&para;</a></h2>
+<p><a href="#unknown-trigger-type">Unknown Trigger</a></p>
+<p>If you have an unknown or an unsupported trigger shape, once you've confirmed that trigger events are getting into the software (see <a href="../Trigger#troubleshooting-trigger-input">Troubleshooting Trigger Input</a>) you need to crank your engine while rusEFI tuner is connected with the Engine Sniffer tab active.</p>
+<p>With long enough cranking you should get a visual log of your trigger signal. That would give you some idea of what kind of trigger shape you have. Save an image and post it on the forum. It's recommended to remove the spark plugs while investigating trigger shape to make your cranking more even.</p>
+<p>Once the preliminary shape of a new trigger is added into the rusEFI firmware based on the Engine Sniffer image, the second step is getting a more precise recording of the shape with exact angles. This is done with the spark plugs removed and the Sensor Sniffer mode set to TRIGGER. With long enough cranking a chart of the trigger shape will appear on the Sensor Sniffer tab and the rusEFI tuner log file (see out/ folder next to the rusEFI tuner binaries) would contain the angles. Please post this log file on the forum for the developers to encode the new trigger shape into the software.</p>
+<h2 id="how-this-works">How this works<a class="headerlink" href="#how-this-works" title="Permanent link">&para;</a></h2>
+<p>The trigger decoding cycle starts at the 'synchronization point' - that's the trigger fall or rise event which satisfies the 'synchronization gap' condition. Since the trigger synchronization point usually has nothing to do with top dead center #1 (TDC), we have a 'Trigger Angle Advance' parameter - that's the offset between synchronization point and TDC.</p>
+<p>For example, with Trigger Angle Advance set to zero, TDC is set to the synchronization point, the green vertical line is the TDC mark:</p>
+<p><img alt="Offset Angle 0" src="../Images/rusEFI_console/offset_0.png" /></p>
+<p>Now the real TDC, with Trigger Angle Advance set to 175:</p>
+<p><img alt="Offset Angle 175" src="../Images/rusEFI_console/offset_175.png" /></p>
+<p>Note the different location of the green TDC line. Also note how all Injector #1 pulses have moved (Injector #3 is the lowest signal on these pictures) - that's because ignition and injection are scheduled based on the TDC point.</p>
+<p>While running, ignition is controlled by the ignition timing map. Ignition dwell is controlled by dwell time curve.</p>
+<p>While cranking, you can set angle-based ignition in TunerStudio instead of timing map &amp; dwell based ignition. In angle-based mode, dwell is defined in crankshaft angle duration and timing is constant.</p>
+<p>See  also 'trigger decoding' in <a href="http://rusefi.com/docs/html/">Doxygen</a>.</p>
+<p>Dev note: unit_tests executable produces triggers.txt file - gen_trigger_images.bat reads triggers.txt and produces these .png files.</p>
+
+
+
+
+
+
+
+
+
+
+
+  
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.action.edit","content.action.view","navigation.path"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+        <script src="../meta-pixel.js"></script>
+      
+    
+  <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a640cb448e951b5d',t:'MTc5NjI4MjI3MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a640cb448e951b5d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>

@@ -36,8 +36,8 @@ def header(raw: bytes) -> tuple[int, int, int] | None:
 
 class Session:
     """One engine per ECU process. Only a validated next request mutates state."""
-    def __init__(self):
-        self.controller = Controller()
+    def __init__(self, controller: Controller | None = None):
+        self.controller = Controller() if controller is None else controller
         self.owner: tuple[tuple[str, int], int] | None = None
         self.seq = -1
         self.last_request = self.last_reply = b""
@@ -71,8 +71,8 @@ class Session:
         return self.last_reply
 
 
-def serve(port: int, drop_reply_seq: int | None = None) -> None:
-    session = Session()
+def serve(port: int, drop_reply_seq: int | None = None, *, controller: Controller | None = None) -> None:
+    session = Session(controller)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind((LOOPBACK, port))
         print(f"READY {sock.getsockname()[1]}", flush=True)
