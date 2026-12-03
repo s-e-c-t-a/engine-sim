@@ -42,6 +42,11 @@ class NativeEngine:
         self.time_us = 0
         self.state = State()
         self._pcm = (c.c_int16 * 8192)()
+        self._spark_lambda = (c.c_double * 4)()
+        self._read_combustion = getattr(lib, "engine_stand_read_combustion", None)
+        if self._read_combustion is not None:
+            self._read_combustion.argtypes = [handle, c.POINTER(c.c_double)]
+            self._read_combustion.restype = c.c_double
         self._handle = lib.engine_stand_create(initial_angle)
         if not self._handle:
             raise RuntimeError("could not initialize the native engine")
@@ -115,3 +120,9 @@ class NativeEngine:
             samples.byteswap()
             return samples.tobytes()
         return data
+
+    def combustion_diagnostics(self) -> tuple:
+        if self._read_combustion is None:
+            return ("", "", "", "", "")
+        net_nm = self._read_combustion(self._handle, self._spark_lambda)
+        return (net_nm, *(value if value >= 0 else "" for value in self._spark_lambda))

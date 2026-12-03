@@ -9,7 +9,7 @@ from typing import Protocol, TextIO
 from . import revs
 from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
-from .strategy import Status
+from .strategy import LoadSample, Status
 
 Exchange = Callable[..., tuple[Outputs, Status]]
 
@@ -75,6 +75,8 @@ class Scenario:
     starter_delay_ms: int = 0
     ignition_off_ms: int | None = None
     cam: bool = False
+    load_fueling: bool = False
+    quick_throttle: bool = False
 
     def __post_init__(self):
         if (self.duration_ms <= 0 or self.starter_ms < 0 or self.fuel_cut_ms < 0 or
@@ -96,6 +98,8 @@ class Experiment:
         if scenario.rev_demo and set_throttle is None:
             raise ValueError("rev demo requires a plant with throttle control")
         self.engine = engine if engine is not None else Engine(scenario.initial_angle)
+        if scenario.load_fueling and not scenario.rev_demo:
+            raise ValueError("load fueling requires the native rev demo")
         self.scenario, self.exchange, self.observe = scenario, exchange, observe
         self.set_throttle = set_throttle
         self.throttle: float | None = None
@@ -104,7 +108,14 @@ class Experiment:
             columns = ("t_us", "phase_deg", "rpm", "ckp", "sync", "ecu_deg", "ecu_rpm",
                                   "coils", "inj_cmd", "inj_applied", "burn", "starter", "load_nm",
                                   "ignition_on", "pump_on", "rail_pressure_kpa")
-            self.writer.writerow(columns + (("cam", "phase_sync", "ecu_phase_deg") if scenario.cam else ()))
+            if scenario.cam:
+                columns += ("cam", "phase_sync", "ecu_phase_deg")
+            if scenario.rev_demo:
+                columns += ("map_kpa", "throttle", "crank_net_nm",
+                            "spark_lambda_1", "spark_lambda_2", "spark_lambda_3", "spark_lambda_4")
+            if scenario.load_fueling:
+                columns += ("injector_requested_us", "injector_scheduled_us", "injection_limited")
+            self.writer.writerow(columns)
         self.first_sync_us: int | None = None
         self.first_phase_sync_us: int | None = None
         self.rpm_at_release: float | None = None
@@ -131,13 +142,20 @@ class Experiment:
         t, angle, rpm, ckp = e.time_us, e.angle % 720, e.rpm, e.ckp
         # No integration before a matching response. No phase/RPM on the wire.
         cam = e.cam if s.cam else None
-        cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
+        opening = self.throttle
+        if s.rev_demo and t % revs.THROTTLE_UPDATE_US == 0:
+            opening = revs.throttle_at(t, s.quick_throttle)
+        manifold_kpa = e.state.manifold_kpa if s.rev_demo else None
+        if s.load_fueling:
+            cmd, self.status = self.exchange(t, ckp, cam, load=LoadSample(manifold_kpa, opening))
+        else:
+            cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
         if self.status.phase_d10 is not None and self.first_phase_sync_us is None:
             self.first_phase_sync_us = t
-        if s.rev_demo and t % revs.THROTTLE_UPDATE_US == 0:
+        if opening != self.throttle:
             assert self.set_throttle is not None
-            self.throttle = revs.throttle_at(t)
-            self.set_throttle(self.throttle)
+            self.set_throttle(opening)
+            self.throttle = opening
         if inputs is None:
             inputs = DriverInputs(
                 ignition_on=s.ignition_off_ms is None or t < s.ignition_off_ms * 1000,
@@ -210,6 +228,11 @@ class Experiment:
             if cam is not None:
                 phase = self.status.phase_d10
                 row += (int(cam), int(phase is not None), "" if phase is None else phase / 10)
+            if s.rev_demo:
+                row += (manifold_kpa, opening, *e.combustion_diagnostics())
+            if s.load_fueling:
+                row += (self.status.injector_requested_us, self.status.injector_scheduled_us,
+                        int(self.status.injection_limited))
             self.writer.writerow(row)
         if self.observe is not None:
             if not ignition_on:

@@ -86,13 +86,15 @@ class PinTimer:
 
 class Reflex:
     MAX_DWELL_US = 4000
-    MAX_INJECT_US = 4000
 
     def __init__(self, decoder=None):
         self.decoder = Decoder() if decoder is None else decoder
         self.coils = [PinTimer() for _ in COMPRESSION_TDC]
         self.injectors = [PinTimer() for _ in COMPRESSION_TDC]
         self.last_injection_tooth = [None for _ in COMPRESSION_TDC]
+        self.injector_requested_us = 0
+        self.injector_scheduled_us = 0
+        self.injection_limited = False
 
     def drive(self, t: int, tooth: int | None, cmd: Setpoints | None,
               cam: CamDecoder | None = None) -> Outputs:
@@ -118,6 +120,9 @@ class Reflex:
         return Outputs(coils, self._drive_injectors(t, tooth, cmd, cam))
 
     def _drive_injectors(self, t, tooth, cmd, cam):
+        self.injector_requested_us = 0
+        self.injector_scheduled_us = 0
+        self.injection_limited = False
         if not self.decoder.synced:
             for timer in self.injectors:
                 timer.clear()
@@ -128,15 +133,27 @@ class Reflex:
             phased = cam is not None and cam.phase_synced
             cycle, advance = (720, 270) if phased else (360, 90)
             angle = tooth * PITCH + (cam.half * 360 if phased else 0)
-            width = min(cmd.injector_us, self.MAX_INJECT_US)
-            if phased:
-                # Combine the two paired doses, subject to the pulse limit.
-                width = min(2 * width, self.MAX_INJECT_US)
+            # Setpoints express one revolution's dose. Sequential mode combines
+            # two doses, preserving fuel per 720-degree cycle.
+            requested = max(0, cmd.injector_us * (2 if phased else 1))
+            requested = ((requested + STEP_US - 1) // STEP_US) * STEP_US
+            # Leave one sampled low interval before this channel's next event.
+            interval = self.decoder.period * cycle / PITCH
+            available = max(0, int(interval // STEP_US) * STEP_US - STEP_US)
+            width = min(requested, available)
+            self.injector_requested_us = requested
+            self.injector_scheduled_us = width
+            self.injection_limited = requested > available
             for cylinder, tdc in enumerate(COMPRESSION_TDC):
                 if (tdc - angle) % cycle != advance:
                     continue
                 timer = self.injectors[cylinder]
-                if width <= 0 or timer.end > t:
+                if width <= 0:
+                    continue
+                if timer.end > t:
+                    # A speed increase or mode change can overtake a latched pulse.
+                    self.injection_limited = True
+                    self.injector_scheduled_us = 0
                     continue
                 if cam is not None:
                     # A mode change can put the next event only 180 degrees away.

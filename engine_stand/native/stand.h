@@ -32,6 +32,8 @@ STAND_EXPORT EngineStand *engine_stand_create(double initial_phase_degrees);
 STAND_EXPORT void engine_stand_destroy(EngineStand *stand);
 STAND_EXPORT void engine_stand_read_state(EngineStand *stand, EngineStandState *state);
 STAND_EXPORT void engine_stand_set_throttle(EngineStand *stand, double opening);
+// Lambda at spark request (negative if unavailable) and crank inertia times acceleration.
+STAND_EXPORT double engine_stand_read_combustion(EngineStand *stand, double lambda[4]);
 // Advance exactly one virtual step. Result: mask of lit cylinders, or <0 on error.
 STAND_EXPORT int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
     int starter, int ignition_on, double load_nm);

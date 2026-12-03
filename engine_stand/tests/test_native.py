@@ -28,7 +28,7 @@ class NativeAcceptance(unittest.TestCase):
         ecu = Controller(calculate=revs.calculate_setpoints)
         with NativeEngine(Path(_LIB), 0) as engine:
             run = Experiment(scenario, ecu.step, engine=engine, set_throttle=engine.set_throttle)
-            for time_ms, target in ((3800, 1500), (9000, 2500), (16800, 4000), (21000, 1500)):
+            for time_ms, target in ((5800, 1500), (11000, 2500), (18000, 4000), (21800, 1500)):
                 steps = (time_ms * 1000 - engine.time_us) // 100
                 advance(run, steps, 0)
                 self.assertAlmostEqual(engine.rpm, target, delta=100)

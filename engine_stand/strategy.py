@@ -6,18 +6,28 @@ VALID_US = 40_000
 
 
 @dataclass(frozen=True)
+class LoadSample:
+    manifold_kpa: float
+    throttle: float
+
+
+@dataclass(frozen=True)
 class Status:
     synced: bool
     rpm: int
     crank_d10: int          # estimated mechanical angle in tenths of a degree
     phase_d10: int | None = None
+    load: LoadSample | None = None
+    injector_requested_us: int = 0
+    injector_scheduled_us: int = 0
+    injection_limited: bool = False
 
 
 @dataclass(frozen=True)
 class Setpoints:
     advance_deg: float
     dwell_us: int
-    injector_us: int
+    injector_us: int        # per cylinder per crank revolution; two doses per 720°
     valid_until_us: int     # exclusive, engine's virtual clock
 
 

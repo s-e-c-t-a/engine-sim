@@ -1,4 +1,4 @@
-"""MTR1/v1 and v2 stop-and-wait protocol. Software simulation on loopback only."""
+"""MTR1 stop-and-wait protocol. Software simulation on loopback only."""
 import secrets
 import socket
 import struct
@@ -6,7 +6,7 @@ import time
 
 from .ecu import Controller
 from .profile import Outputs, PROFILE_ID, STEP_US
-from .strategy import Status
+from .strategy import LoadSample, Status
 
 LOOPBACK = "127.0.0.1"
 DEFAULT_PORT = 19226
@@ -15,7 +15,10 @@ CONFIG = struct.Struct("!HH")     # profile id, step in us
 SAMPLE = struct.Struct("!QB")     # virtual us, CKP level
 PINS = struct.Struct("!BBBHH")    # coils, injectors, lock, estimated RPM, angle x10
 CAM_SAMPLE = struct.Struct("!QBB")
+LOAD_SAMPLE = struct.Struct("!QBBHH")  # virtual us, CKP, CAM (2 absent), MAP x100, TPS x10000
+NO_CAM = 2
 CAM_PHASE = struct.Struct("!H")
+INJECTION_PLAN = struct.Struct("!IIB")  # requested/scheduled us, limited
 NO_PHASE = 0xFFFF
 OPEN, TICK, ACK, ERROR = 1, 2, 0x80, 0xFF
 
@@ -48,7 +51,7 @@ class Session:
 
     def reply(self, raw: bytes, peer: tuple[str, int]) -> bytes | None:
         version = raw[4] if len(raw) >= HEADER.size else 0
-        if version not in (1, 2) or self.version not in (None, version):
+        if version not in (1, 2, 3) or self.version not in (None, version):
             return None
         decoded = header(raw, version=version)
         if decoded is None:
@@ -66,17 +69,29 @@ class Session:
                 return packet(ERROR, sid, seq, b"expected OPEN with test profile and step", version=version)
             answer = body
         else:
-            sample = CAM_SAMPLE if version == 2 else SAMPLE
+            sample = (SAMPLE, CAM_SAMPLE, LOAD_SAMPLE)[version - 1]
             if kind != TICK or len(body) != sample.size:
                 return packet(ERROR, sid, seq, b"expected TICK", version=version)
             t_us, *levels = sample.unpack(body)
+            sensors = {}
+            if version == 3:
+                ckp, cam, map100, tps10000 = levels
+                if cam > NO_CAM or tps10000 > 10000:
+                    return packet(ERROR, sid, seq, b"invalid load sample", version=version)
+                levels = [ckp]
+                sensors["cam"] = None if cam == NO_CAM else bool(cam)
+                sensors["load"] = LoadSample(map100 / 100, tps10000 / 10000)
             if t_us != (seq - 1) * STEP_US or any(level not in (0, 1) for level in levels):
                 return packet(ERROR, sid, seq, b"invalid time or sensor level", version=version)
-            pins, status = self.controller.step(t_us, *map(bool, levels))
+            pins, status = self.controller.step(t_us, *map(bool, levels), **sensors)
             answer = PINS.pack(pins.coils, pins.injectors, status.synced, status.rpm, status.crank_d10)
-            if version == 2:
+            if version >= 2:
                 phase = NO_PHASE if status.phase_d10 is None else status.phase_d10
                 answer += CAM_PHASE.pack(phase)
+            if version == 3:
+                answer += INJECTION_PLAN.pack(status.injector_requested_us,
+                                              status.injector_scheduled_us,
+                                              status.injection_limited)
         self.version = version
         self.owner, self.seq = (peer, sid), seq
         self.last_request, self.last_reply = raw, packet(kind | ACK, sid, seq, answer, version=version)
@@ -100,10 +115,12 @@ def serve(port: int, drop_reply_seq: int | None = None, *, controller: Controlle
 
 
 class Link:
-    def __init__(self, port: int, *, timeout: float = 0.1, attempts: int = 5, cam: bool = False):
+    def __init__(self, port: int, *, timeout: float = 0.1, attempts: int = 5,
+                 cam: bool = False, load_fueling: bool = False):
         if attempts < 1 or timeout <= 0:
             raise ValueError("timeout and attempts must be positive")
-        self.version = 2 if cam else 1
+        self.version = 3 if load_fueling else 2 if cam else 1
+        self.cam = cam
         self.timeout, self.attempts = timeout, attempts
         self.session = secrets.randbits(64) or 1
         self.seq = self.retries = 0
@@ -147,25 +164,42 @@ class Link:
                     return raw[HEADER.size:]
         raise TimeoutError(f"no ECU answer for seq={self.seq}; engine step not applied")
 
-    def step(self, t_us: int, ckp: bool, cam: bool | None = None) -> tuple[Outputs, Status]:
+    def step(self, t_us: int, ckp: bool, cam: bool | None = None, *,
+             load: LoadSample | None = None) -> tuple[Outputs, Status]:
         if t_us != (self.seq - 1) * STEP_US:
             raise ProtocolError("engine clock does not match next step")
-        has_cam = self.version == 2
-        if has_cam != (cam is not None):
-            raise ProtocolError("cam level does not match protocol version")
-        sample = CAM_SAMPLE.pack(t_us, ckp, cam) if has_cam else SAMPLE.pack(t_us, ckp)
+        if self.cam != (cam is not None) or (self.version == 3) != (load is not None):
+            raise ProtocolError("sensor sample does not match link configuration")
+        if load is not None:
+            if not (0 <= load.manifold_kpa <= 655.35 and 0 <= load.throttle <= 1):
+                raise ProtocolError("load sensor value out of range")
+            sample = LOAD_SAMPLE.pack(t_us, ckp, NO_CAM if cam is None else cam,
+                                      round(load.manifold_kpa * 100), round(load.throttle * 10000))
+        else:
+            sample = CAM_SAMPLE.pack(t_us, ckp, cam) if self.cam else SAMPLE.pack(t_us, ckp)
         result = self._exchange(TICK, sample)
-        if len(result) != PINS.size + (CAM_PHASE.size if has_cam else 0):
+        expected = PINS.size + (CAM_PHASE.size if self.version >= 2 else 0)
+        if self.version == 3:
+            expected += INJECTION_PLAN.size
+        if len(result) != expected:
             raise ProtocolError("invalid pin response size")
         coils, injectors, sync, rpm, angle = PINS.unpack_from(result)
         if coils > 15 or injectors > 15 or sync > 1 or angle >= 3600:
             raise ProtocolError("invalid pins or diagnostic values")
         phase = None
-        if has_cam:
+        if self.version >= 2:
             (estimate,) = CAM_PHASE.unpack_from(result, PINS.size)
             if estimate != NO_PHASE:
-                if not sync or estimate >= 7200 or estimate % 3600 != angle:
+                if not self.cam or not sync or estimate >= 7200 or estimate % 3600 != angle:
                     raise ProtocolError("invalid phase estimate")
                 phase = estimate
+        requested = scheduled = limited = 0
+        if self.version == 3:
+            requested, scheduled, limited = INJECTION_PLAN.unpack_from(result, PINS.size + CAM_PHASE.size)
+            if scheduled > requested or limited > 1:
+                raise ProtocolError("invalid injection plan")
         self.seq += 1
-        return Outputs(coils, injectors), Status(bool(sync), rpm, angle, phase)
+        return Outputs(coils, injectors), Status(bool(sync), rpm, angle, phase,
+                                               injector_requested_us=requested,
+                                               injector_scheduled_us=scheduled,
+                                               injection_limited=bool(limited))

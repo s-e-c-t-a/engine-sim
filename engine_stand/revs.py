@@ -14,15 +14,26 @@ THROTTLE = (
 )
 
 
-def throttle_at(t_us: int) -> float:
+def throttle_at(t_us: int, quick: bool = False) -> float:
     t = t_us / 1_000_000
     for (start, low), (end, high) in zip(THROTTLE, THROTTLE[1:]):
         if t < end:
-            return low + (high - low) * (t - start) / (end - start)
+            ramp = 0.5 if quick and high > low else end - start
+            return low + (high - low) * min(1.0, (t - start) / ramp)
     return THROTTLE[-1][1]
 
 
 def calculate_setpoints(t_us: int, status: Status) -> Setpoints:
     base = calculate(t_us, status)
     enrichment = min(1.0, max(0.0, (status.rpm - 1550) / 1200))
-    return replace(base, injector_us=round(base.injector_us * (1 + enrichment)))
+    dose = base.injector_us * (1 + enrichment)
+    if status.load is not None and status.rpm >= 450:
+        # Reference load along the original steady points of this stand.
+        blend = min(1.0, max(0.0, (status.rpm - 1500) / 2100))
+        reference_kpa = 21 + 17 * blend
+        reference_throttle = 0.018 + 0.119 * blend
+        pressure_ratio = status.load.manifold_kpa / reference_kpa
+        throttle_error = status.load.throttle - reference_throttle
+        correction = pressure_ratio + 0.8 * throttle_error
+        dose *= min(1.8, max(0.65, correction))
+    return replace(base, injector_us=round(dose))

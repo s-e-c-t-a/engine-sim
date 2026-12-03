@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from engine_stand.ecu import Controller
 from engine_stand.profile import STEP_US, crank_level
@@ -89,16 +90,61 @@ class ControlTests(unittest.TestCase):
         self.assertIsNotNone(finish)
         self.assertTrue(reference_kept_firing)
 
-    def test_latched_pulse_and_local_max_width(self):
+    def test_injection_uses_cycle_budget_and_latches_width(self):
         hw = Reflex()
         hw.decoder.synced = True
+        hw.decoder.period = 100
         long = Setpoints(12, 2000, 99_000, 50_000)
         shorter = Setpoints(12, 500, 500, 50_000)
         # 90° before pair 2/3 TDC (slot 15). Replacing setpoints cannot
         # stretch/shorten this pulse; local limit operates without firmware.
-        for t in range(0, 4100, STEP_US):
+        for t in range(0, 6200, STEP_US):
             pins = hw.drive(t, 15 if t == 0 else None, long if t == 0 else shorter)
-            self.assertEqual(pins.injectors, 6 if t < hw.MAX_INJECT_US else 0)
+            self.assertEqual(pins.injectors, 6 if t < 5900 else 0)
+            if t == 0:
+                self.assertEqual(hw.injector_requested_us, 99000)
+                self.assertEqual(hw.injector_scheduled_us, 5900)
+                self.assertTrue(hw.injection_limited)
+
+    def test_sequential_dose_above_four_ms_and_expired_strategy(self):
+        hw = Reflex()
+        hw.decoder.synced = True
+        hw.decoder.period = 1000
+        cam = SimpleNamespace(phase_synced=True, half=0, revolutions=4)
+        cmd = Setpoints(12, 2000, 3500, 1000)
+        for t in range(0, 7200, STEP_US):
+            pins = hw.drive(t, 45 if t == 0 else None, cmd, cam)
+            self.assertEqual(pins.injectors, 2 if t < 7000 else 0)
+            if t == 0:
+                self.assertEqual(hw.injector_requested_us, 7000)
+                self.assertEqual(hw.injector_scheduled_us, 7000)
+                self.assertFalse(hw.injection_limited)
+
+    def test_long_injection_clears_on_crank_loss_and_reports_overlap(self):
+        hw = Reflex()
+        hw.decoder.synced = True
+        hw.decoder.period = 1000
+        cmd = Setpoints(12, 2000, 10000, 100000)
+        self.assertEqual(hw.drive(0, 15, cmd).injectors, 6)
+        hw.drive(5000, 15, cmd)
+        self.assertTrue(hw.injection_limited)
+        self.assertEqual(hw.injector_scheduled_us, 0)
+        hw.decoder.synced = False
+        self.assertEqual(hw.drive(5100, None, cmd).injectors, 0)
+
+    def test_long_pulse_uses_virtual_time_without_counter_wrap(self):
+        hw = Reflex()
+        hw.decoder.synced = True
+        hw.decoder.period = 1000
+        cam = SimpleNamespace(phase_synced=True, half=0, revolutions=4)
+        now = 1_000_000_000_000
+        cmd = Setpoints(12, 2000, 40000, now + 1000)
+        self.assertEqual(hw.drive(now, 45, cmd, cam).injectors, 2)
+        self.assertEqual(hw.injector_scheduled_us, 80000)
+        self.assertFalse(hw.injection_limited)
+        for dt in (1000, 65536, 79900):
+            self.assertEqual(hw.drive(now + dt, None, cmd, cam).injectors, 2)
+        self.assertEqual(hw.drive(now + 80000, None, cmd, cam).injectors, 0)
 
 
 if __name__ == "__main__":

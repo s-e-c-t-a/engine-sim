@@ -25,6 +25,22 @@ class WireTests(unittest.TestCase):
         reply = server.reply(request, self.peer)
         self.assertEqual(wire.header(reply or b""), (wire.ERROR, session, seq))
 
+    def test_v3_load_sample_is_applied_once(self):
+        server = wire.Session()
+        def request(kind, seq, body):
+            return wire.packet(kind, 7, seq, body, version=3)
+
+        server.reply(request(wire.OPEN, 0, wire.CONFIG.pack(PROFILE_ID, STEP_US)), self.peer)
+        bad = request(wire.TICK, 1, wire.LOAD_SAMPLE.pack(0, 1, 2, 4200, 10001))
+        good = request(wire.TICK, 1, wire.LOAD_SAMPLE.pack(0, 1, 2, 4200, 610))
+        with patch.object(server.controller, "step", wraps=server.controller.step) as step:
+            self.assertEqual(wire.header(server.reply(bad, self.peer), version=3), (wire.ERROR, 7, 1))
+            first = server.reply(good, self.peer)
+            self.assertEqual(server.reply(good, self.peer), first)
+            self.assertEqual(wire.CAM_PHASE.unpack_from(first, wire.HEADER.size + wire.PINS.size),
+                             (wire.NO_PHASE,))
+            step.assert_called_once_with(0, True, cam=None, load=wire.LoadSample(42.0, 0.061))
+
     def test_sequence_and_time_guards(self):
         server = wire.Session()
         hello = wire.packet(wire.OPEN, 7, 0, wire.CONFIG.pack(PROFILE_ID, STEP_US))

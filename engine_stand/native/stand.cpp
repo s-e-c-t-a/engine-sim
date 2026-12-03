@@ -34,6 +34,8 @@ struct EngineStand {
     Camshaft intakeCam, exhaustCam;
     StandardValvetrain valvetrain;
     std::array<int, cylinders> dwellUs{};
+    std::array<double, cylinders> sparkLambda{};
+    double crankNetNm = 0;
     bool initialized = false;
 
     ~EngineStand() {
@@ -232,12 +234,20 @@ void engine_stand_set_throttle(EngineStand *stand, double opening) {
     stand->engine.setSpeedControl(opening);
 }
 
+double engine_stand_read_combustion(EngineStand *stand, double lambda[4]) {
+    std::copy(stand->sparkLambda.begin(), stand->sparkLambda.end(), lambda);
+    return stand->crankNetNm;
+}
+
 int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
                       int starter, int ignitionOn, double loadNm) {
     if (stand == nullptr || (coils | injectors) > 15 || (starter != 0 && starter != 1) ||
         (ignitionOn != 0 && ignitionOn != 1) || !std::isfinite(loadNm) || loadNm < 0) return -1;
 
     const double before = phase(stand->engine);
+    auto *crank = stand->engine.getOutputCrankshaft();
+    const double rpmBefore = stand->engine.getRpm();
+    stand->sparkLambda.fill(-1);
     int lit = 0;
     for (int i = 0; i < cylinders; ++i) {
         const int bit = 1 << i;
@@ -253,6 +263,12 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
             spark = age >= minDwellUs && age <= maxDwellUs;
             age = 0;
         }
+        if (spark) {
+            const auto &mix = stand->engine.getChamber(i)->m_system.mix();
+            if (mix.p_fuel > 0) {
+                stand->sparkLambda[i] = mix.p_o2 / (mix.p_fuel * stand->engine.getFuel()->getMolecularAfr());
+            }
+        }
         const double dose = ignitionOn && (injectors & bit)
             ? (injectorKgPerSecond * stepSeconds) / stand->engine.getFuel()->getMolecularMass()
             : 0.0;
@@ -265,6 +281,8 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
     sim.m_dyno.m_maxTorque = loadNm * units::Nm;
     sim.startFixedFrame(1);
     sim.simulateStep();
+    stand->crankNetNm = crank->getMomentOfInertia() *
+        units::rpm(stand->engine.getRpm() - rpmBefore) / stepSeconds;
     sim.endFrame();
 
     const double after = phase(stand->engine);
