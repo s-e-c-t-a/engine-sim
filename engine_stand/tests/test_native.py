@@ -9,8 +9,11 @@ import tempfile
 import unittest
 import wave
 
+from engine_stand import revs
+from engine_stand.ecu import Controller
 from engine_stand.native_model import NativeEngine
 from engine_stand.profile import Outputs
+from engine_stand.run import Experiment, Scenario, advance
 from engine_stand.tests.test_demo import demo
 
 _LIB = os.environ.get("STAND_NATIVE_LIB")
@@ -18,6 +21,22 @@ _LIB = os.environ.get("STAND_NATIVE_LIB")
 
 @unittest.skipUnless(_LIB, "set STAND_NATIVE_LIB to the built engine-sim-stand library")
 class NativeAcceptance(unittest.TestCase):
+    def test_rev_demo_reaches_both_plateaus_and_returns_to_idle(self):
+        assert _LIB is not None
+        scenario = Scenario(duration_ms=revs.DURATION_MS, fuel_cut_ms=revs.FUEL_CUT_MS,
+                            load_step_nm=0.0, rev_demo=True)
+        ecu = Controller(calculate=revs.calculate_setpoints)
+        with NativeEngine(Path(_LIB), 0) as engine:
+            run = Experiment(scenario, ecu.step, engine=engine, set_throttle=engine.set_throttle)
+            for time_ms, target in ((3800, 1500), (9000, 2500), (16800, 4000), (21000, 1500)):
+                steps = (time_ms * 1000 - engine.time_us) // 100
+                advance(run, steps, 0)
+                self.assertAlmostEqual(engine.rpm, target, delta=100)
+                self.assertTrue(run.status.synced)
+            advance(run, run.remaining, 0)
+            self.assertLess(engine.rpm, 1)
+            self.assertFalse(run.status.synced)
+
     def assert_self_running(self, summary):
         self.assertEqual(summary["backend"], "engine-sim")
         self.assertLess(summary["first_sync_us"], 1_500_000)

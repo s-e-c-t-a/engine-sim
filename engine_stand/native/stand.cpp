@@ -228,9 +228,14 @@ void engine_stand_read_state(EngineStand *stand, EngineStandState *state) {
     }
 }
 
-int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors, int starter, double loadNm) {
+void engine_stand_set_throttle(EngineStand *stand, double opening) {
+    stand->engine.setSpeedControl(opening);
+}
+
+int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
+                      int starter, int ignitionOn, double loadNm) {
     if (stand == nullptr || (coils | injectors) > 15 || (starter != 0 && starter != 1) ||
-        !std::isfinite(loadNm) || loadNm < 0) return -1;
+        (ignitionOn != 0 && ignitionOn != 1) || !std::isfinite(loadNm) || loadNm < 0) return -1;
 
     const double before = phase(stand->engine);
     int lit = 0;
@@ -238,14 +243,17 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors, int 
         const int bit = 1 << i;
         bool spark = false;
         int &age = stand->dwellUs[i];
-        if (coils & bit) {
+        if (!ignitionOn) {
+            age = 0; // Cutting ignition cancels dwell; do not spark on the falling edge.
+        }
+        else if (coils & bit) {
             age = std::min(maxDwellUs + STAND_STEP_US, age + STAND_STEP_US);
         }
         else {
             spark = age >= minDwellUs && age <= maxDwellUs;
             age = 0;
         }
-        const double dose = (injectors & bit)
+        const double dose = ignitionOn && (injectors & bit)
             ? (injectorKgPerSecond * stepSeconds) / stand->engine.getFuel()->getMolecularMass()
             : 0.0;
         if (stand->simulation.applyExternalCombustion(i, spark, dose)) lit |= bit;

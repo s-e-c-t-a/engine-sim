@@ -6,11 +6,22 @@ import math
 import time
 from typing import Protocol, TextIO
 
+from . import revs
 from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
 from .strategy import Status
 
 Exchange = Callable[[int, bool], tuple[Outputs, Status]]
+
+# Synthetic fuel-system settings for the stand, not vehicle calibration.
+PUMP_TARGET_KPA = 300.0
+PUMP_PRIME_THRESHOLD = 0.95
+PUMP_PRIME_HOLD_US = 250_000
+PUMP_PRIME_TIMEOUT_US = 2_000_000
+PUMP_RUNNING_RPM = 50.0
+PUMP_STOP_DELAY_US = 500_000
+RAIL_PRESSURE_RISE_TAU_S = 0.35
+RAIL_PRESSURE_DECAY_TAU_S = 8.0
 
 
 class EngineModel(Protocol):
@@ -23,7 +34,8 @@ class EngineModel(Protocol):
     @property
     def ckp(self) -> bool: ...
 
-    def advance(self, pins: Outputs, starter: bool, load_nm: float) -> int: ...
+    def advance(self, pins: Outputs, starter: bool, load_nm: float,
+                ignition_on: bool = True) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -33,6 +45,11 @@ class StepSignals:
     burn: int
     starter: bool
     load_nm: float
+    throttle: float | None = None
+    ignition_on: bool = True
+    pump_on: bool = False
+    rail_pressure_kpa: float = 0.0
+    engine_mode: str = "OFF"
 
 
 @dataclass(frozen=True)
@@ -42,9 +59,15 @@ class Scenario:
     fuel_cut_ms: int = 3000
     initial_angle: float = 0
     load_step_nm: float = 4.0
+    rev_demo: bool = False
+    starter_delay_ms: int = 0
+    ignition_off_ms: int | None = None
 
     def __post_init__(self):
-        if self.duration_ms <= 0 or self.starter_ms < 0 or self.fuel_cut_ms < 0:
+        if (self.duration_ms <= 0 or self.starter_ms < 0 or self.fuel_cut_ms < 0 or
+                self.starter_delay_ms < 0 or
+                (self.ignition_off_ms is not None and
+                 not 0 <= self.ignition_off_ms <= self.duration_ms)):
             raise ValueError("duration must be positive; switch times must be nonnegative")
         if not 0 <= self.initial_angle < 720:
             raise ValueError("initial angle must be in [0, 720) degrees")
@@ -55,19 +78,31 @@ class Scenario:
 class Experiment:
     def __init__(self, scenario: Scenario, exchange: Exchange, trace: TextIO | None = None,
                  *, engine: EngineModel | None = None,
+                 set_throttle: Callable[[float], None] | None = None,
                  observe: Callable[[StepSignals], None] | None = None):
+        if scenario.rev_demo and set_throttle is None:
+            raise ValueError("rev demo requires a plant with throttle control")
         self.engine = engine if engine is not None else Engine(scenario.initial_angle)
         self.scenario, self.exchange, self.observe = scenario, exchange, observe
+        self.set_throttle = set_throttle
+        self.throttle: float | None = None
         self.writer = csv.writer(trace, lineterminator="\n") if trace is not None else None
         if self.writer is not None:
             self.writer.writerow(("t_us", "phase_deg", "rpm", "ckp", "sync", "ecu_deg", "ecu_rpm",
-                                  "coils", "inj_cmd", "inj_applied", "burn", "starter", "load_nm"))
+                                  "coils", "inj_cmd", "inj_applied", "burn", "starter", "load_nm",
+                                  "ignition_on", "pump_on", "rail_pressure_kpa"))
         self.first_sync_us: int | None = None
         self.rpm_at_release: float | None = None
         self.rpm_at_cut: float | None = None
         self.burns = [0] * 4
         self.unassisted_burns = 0
         self.status = Status(False, 0, 0)
+        self.rail_pressure_kpa = 0.0
+        self.prime_started_us: int | None = None
+        self.prime_pressure_reached_us: int | None = None
+        self.prime_complete = False
+        self.pump_run_latched = False
+        self.pump_low_rpm_since_us: int | None = None
 
     @property
     def remaining(self) -> int:
@@ -80,14 +115,56 @@ class Experiment:
         t, angle, rpm, ckp = e.time_us, e.angle % 720, e.rpm, e.ckp
         # No integration before a matching response. No phase/RPM on the wire.
         cmd, self.status = self.exchange(t, ckp)
-        starter = t < s.starter_ms * 1000
-        fuel = t < s.fuel_cut_ms * 1000
+        if s.rev_demo and t % revs.THROTTLE_UPDATE_US == 0:
+            assert self.set_throttle is not None
+            self.throttle = revs.throttle_at(t)
+            self.set_throttle(self.throttle)
+        ignition_on = s.ignition_off_ms is None or t < s.ignition_off_ms * 1000
+        starter = (ignition_on and
+                   s.starter_delay_ms * 1000 <= t < (s.starter_delay_ms + s.starter_ms) * 1000)
+        fuel = t < s.fuel_cut_ms * 1000 and ignition_on
+        # Prime ends after pressure reaches its threshold and a short hold,
+        # bounded by a timeout. Cranking/running keeps the pump energized.
+        turning = starter or rpm >= PUMP_RUNNING_RPM
+        if not ignition_on:
+            pump = False
+            self.prime_complete = True
+            self.pump_run_latched = False
+            self.pump_low_rpm_since_us = None
+        elif turning:
+            pump = True
+            self.prime_complete = True
+            self.pump_run_latched = True
+            self.pump_low_rpm_since_us = None
+        elif self.pump_run_latched:
+            if self.pump_low_rpm_since_us is None:
+                self.pump_low_rpm_since_us = t
+            if t - self.pump_low_rpm_since_us >= PUMP_STOP_DELAY_US:
+                self.pump_run_latched = False
+                self.pump_low_rpm_since_us = None
+            pump = self.pump_run_latched
+        else:
+            if self.prime_started_us is None:
+                self.prime_started_us = t
+            if self.rail_pressure_kpa >= PUMP_TARGET_KPA * PUMP_PRIME_THRESHOLD:
+                if self.prime_pressure_reached_us is None:
+                    self.prime_pressure_reached_us = t
+            hold_elapsed = (self.prime_pressure_reached_us is not None and
+                            t - self.prime_pressure_reached_us >= PUMP_PRIME_HOLD_US)
+            timeout = t - self.prime_started_us >= PUMP_PRIME_TIMEOUT_US
+            if hold_elapsed or timeout:
+                self.prime_complete = True
+            pump = not self.prime_complete
+        pressure_target = PUMP_TARGET_KPA if pump else 0.0
+        tau_s = RAIL_PRESSURE_RISE_TAU_S if pump else RAIL_PRESSURE_DECAY_TAU_S
+        self.rail_pressure_kpa += (pressure_target - self.rail_pressure_kpa) * min(
+            1.0, STEP_US / 1_000_000 / tau_s)
         load = 3.0 + (s.load_step_nm if 2_100_000 <= t < 2_700_000 else 0.0)
-        pins = Outputs(cmd.coils, cmd.injectors if fuel else 0)
-        burn = e.advance(pins, starter, load)
+        pins = Outputs(cmd.coils if ignition_on else 0, cmd.injectors if fuel else 0)
+        burn = e.advance(pins, starter, load, ignition_on=ignition_on)
         if self.status.synced and self.first_sync_us is None:
             self.first_sync_us = t
-        if t == s.starter_ms * 1000:
+        if t == (s.starter_delay_ms + s.starter_ms) * 1000:
             self.rpm_at_release = rpm
         if t == s.fuel_cut_ms * 1000:
             self.rpm_at_cut = rpm
@@ -99,9 +176,19 @@ class Experiment:
         if self.writer is not None:
             self.writer.writerow((t, f"{angle:.5f}", f"{rpm:.5f}", int(ckp), int(self.status.synced),
                                   self.status.crank_d10 / 10, self.status.rpm, pins.coils, cmd.injectors,
-                                  pins.injectors, burn, int(starter), load))
+                                  pins.injectors, burn, int(starter), load, int(ignition_on), int(pump),
+                                  f"{self.rail_pressure_kpa:.2f}"))
         if self.observe is not None:
-            self.observe(StepSignals(pins, self.status, burn, starter, load))
+            if not ignition_on:
+                mode = "IGNITION_OFF" if e.rpm >= 50 else "OFF"
+            elif starter:
+                mode = "STARTING"
+            elif e.rpm >= 500:
+                mode = "RUNNING"
+            else:
+                mode = "IGNITION_ON"
+            self.observe(StepSignals(pins, self.status, burn, starter, load, self.throttle,
+                                     ignition_on, pump, self.rail_pressure_kpa, mode))
 
     def summary(self) -> dict:
         return dict(profile=NAME, t_us=self.engine.time_us, first_sync_us=self.first_sync_us,

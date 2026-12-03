@@ -20,19 +20,28 @@ canvas { display: block; width: 100%; background: #121b24; border: 1px solid #29
 audio { flex: 1 1 280px; min-width: 0; }
 select { font: inherit; margin-left: .4em; }
 #graph { cursor: pointer; }
+#signals { margin-top: 12px; }
 a { color: #79e1d7; }
 </style>
 <main>
   <div class="badge">ENGINE STAND · MTR1 · OFFLINE REPLAY</div>
   <h1>Запись работы двигателя</h1>
   <p>Поршни и давление из ядра engine-sim. ЭБУ — отдельный Python-процесс по UDP.<br>
-     <code id="profile"></code> · тестовый профиль, не калибровка ВАЗ-21126.</p>
+     <code id="profile"></code> · тестовый профиль, не калибровка ВАЗ-21126.<br>
+     Насос сначала качает без прокрутки, затем выключается и включается снова со стартером на 2,5 с.<br>
+     После запуска двигатель держит холостой ход 2 с, затем следуют прежние ступени набора оборотов.<br>
+     На 22 с питание зажигания отключается: выходы катушек и форсунок обрываются, двигатель останавливается по инерции.<br>
+     В WAV добавлены три слоя звука насоса и отдельный звук стартера. Давление рампы — тестовая модель, пока не влияющая на дозу впрыска.</p>
   <div class="readouts">
     <div><span>Время, с</span><output id="time"></output></div>
     <div><span>Коленвал, об/мин</span><output id="rpm"></output></div>
     <div><span>Впуск, кПа</span><output id="map"></output></div>
     <div><span>Топливо, мг</span><output id="fuel"></output></div>
     <div><span>ДПКВ</span><output id="sync"></output></div>
+    <div><span>Зажигание</span><output id="ignition"></output></div>
+    <div><span>Режим стенда</span><output id="engineMode"></output></div>
+    <div><span>Бензонасос</span><output id="pump"></output></div>
+    <div><span>Рампа, кПа</span><output id="rail"></output></div>
   </div>
   <canvas id="engine" width="900" height="335" aria-label="Разрез и состояние четырёх цилиндров"></canvas>
   <div class="controls">
@@ -41,6 +50,19 @@ a { color: #79e1d7; }
       <option value="1" selected>1×</option><option value="2">2×</option></select></label>
   </div>
   <canvas id="graph" width="900" height="106" aria-label="График оборотов во времени"></canvas>
+  <div class="controls">
+    <label>Масштаб сигналов
+      <select id="signalZoom">
+        <option value="0">Вся запись</option>
+        <option value="5">5 с</option>
+        <option value="1">1 с</option>
+        <option value="0.2">200 мс</option>
+        <option value="0.05">50 мс</option>
+      </select>
+    </label>
+    <span id="signalRange"></span>
+  </div>
+  <canvas id="signals" width="1200" height="700" aria-label="Диаграммы режима двигателя, зажигания, бензонасоса, давления в рампе, стартера, дросселя, форсунок, катушек и фазы коленвала"></canvas>
   <p>Нажмите Play для воспроизведения. Щелчок по графику перематывает запись.
      <a href="engine.wav" download>Скачать WAV</a></p>
 </main>
@@ -48,16 +70,19 @@ a { color: #79e1d7; }
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
-const {profile, frames} = JSON.parse(byId('recording').textContent);
+const {profile, frames, signals: signalEvents = []} = JSON.parse(byId('recording').textContent);
 const audio = byId('audio');
 const engine = byId('engine');
 const plot = byId('graph');
+const signalsPlot = byId('signals');
 const ctx = engine.getContext('2d');
 const graph = plot.getContext('2d');
+const signals = signalsPlot.getContext('2d');
 const duration = frames[frames.length - 1].t;
 const maxRpm = Math.max(100, frames.reduce((max, frame) => Math.max(max, frame.rpm), 0));
 byId('profile').textContent = profile;
 byId('rate').onchange = e => { audio.playbackRate = Number(e.target.value); };
+byId('signalZoom').onchange = () => drawSignals(Math.min(duration, Math.round(audio.currentTime * 1e6)));
 plot.onclick = e => {
     const rect = plot.getBoundingClientRect();
     if (Number.isFinite(audio.duration)) audio.currentTime = (e.clientX - rect.left) / rect.width * audio.duration;
@@ -86,10 +111,17 @@ function drawFrame(f, us) {
     byId('map').value = f.map.toFixed(1);
     byId('fuel').value = f.fuel.toFixed(1);
     byId('sync').value = f.sync ? 'Захват' : 'Поиск';
+    byId('ignition').value = f.ignition ? 'ВКЛ' : 'ВЫКЛ';
+    byId('engineMode').value = ({OFF: 'ВЫКЛ', IGNITION_ON: 'ЗАЖИГАНИЕ', STARTING: 'ПУСК', RUNNING: 'РАБОТА', IGNITION_OFF: 'ЗАЖИГАНИЕ ВЫКЛ'})[f.mode] || f.mode;
+    byId('pump').value = f.pump ? 'ВКЛ' : 'ВЫКЛ';
+    byId('rail').value = `${(f.rail_kpa ?? 0).toFixed(1)}`;
     ctx.clearRect(0, 0, engine.width, engine.height);
     ctx.font = '15px system-ui';
     ctx.fillStyle = '#bfcfdd';
     ctx.fillText(`Стартер: ${f.starter ? 'ВКЛ' : 'ВЫКЛ'}    ·    Нагрузка: ${f.load.toFixed(1)} Н·м    ·    Угол: ${f.angle.toFixed(1)}°`, 26, 28);
+    if (f.throttle != null) {
+        ctx.fillText(`Дроссель: ${(100 * f.throttle).toFixed(1)} %`, 645, 28);
+    }
     for (let i = 0; i < 4; ++i) {
         const x = 119 + 220 * i;
         const head = 68;
@@ -131,6 +163,102 @@ function drawFrame(f, us) {
     graph.font = '14px system-ui';
     graph.fillStyle = '#bfcfdd';
     graph.fillText('Обороты за весь прогон', 14, 19);
+
+    drawSignals(us);
+}
+
+function drawSignals(us) {
+    const width = signalsPlot.width, height = signalsPlot.height;
+    const left = 170, right = 18, top = 20, bottom = 24;
+    const plotWidth = width - left - right;
+    const requestedSpan = Number(byId('signalZoom').value) * 1e6;
+    const span = requestedSpan ? Math.min(duration, requestedSpan) : duration;
+    const start = Math.max(0, Math.min(duration - span, us - span / 2));
+    const end = start + span;
+    byId('signalRange').textContent = `${(start / 1e6).toFixed(3)}–${(end / 1e6).toFixed(3)} с`;
+    const rows = [
+        {label: 'Коленвал, фаза 0–720°', color: '#ffd083',
+         value: frame => frame.angle / 720, type: 'analog'},
+        {label: 'Стартер', color: '#f08c74', eventIndex: 1, type: 'event'},
+        {label: 'Дроссель', color: '#64cfca', eventIndex: 2, type: 'eventAnalog'},
+        {label: 'Зажигание', color: '#ffe082', eventIndex: 5, type: 'event'},
+        {label: 'Режим стенда · состояния в readout', color: '#f0a8ff', eventIndex: 7, type: 'eventMode'},
+        {label: 'Бензонасос', color: '#ff9e64', eventIndex: 6, type: 'event'},
+        {label: 'Давление рампы, кПа', color: '#72b7ff', value: frame => Math.min(1, frame.rail_kpa / 400), type: 'analog'},
+        ...[0, 1, 2, 3].map(channel => ({
+            label: `Форсунка цилиндра ${channel + 1}`, color: '#45e1cf',
+            eventIndex: 3, bit: channel, type: 'event'
+        })),
+        ...[0, 1, 2, 3].map(channel => ({
+            label: `Катушка цилиндра ${channel + 1}`, color: '#9197ff',
+            eventIndex: 4, bit: channel, type: 'event'
+        })),
+    ];
+    const rowHeight = (height - top - bottom) / rows.length;
+    signals.clearRect(0, 0, width, height);
+    signals.font = '14px system-ui';
+    signals.lineWidth = 1;
+    for (let row = 0; row < rows.length; ++row) {
+        const rowEntry = rows[row];
+        const {label, value, color, type} = rowEntry;
+        const center = top + rowHeight * (row + .5);
+        signals.strokeStyle = '#293847';
+        signals.beginPath();
+        signals.moveTo(left, center + rowHeight * .35);
+        signals.lineTo(width - right, center + rowHeight * .35);
+        signals.stroke();
+        signals.fillStyle = color;
+        signals.fillText(label, 12, center + 5);
+        signals.strokeStyle = color;
+        signals.lineWidth = 2;
+        signals.save();
+        signals.beginPath();
+        signals.rect(left, center - rowHeight * .45, plotWidth, rowHeight * .9);
+        signals.clip();
+        signals.beginPath();
+        let drawing = false;
+        const points = type === 'analog' ? frames : signalEvents;
+        let previous = null;
+        for (const frame of points) {
+                let sample;
+                if (type === 'event' && rowEntry.bit != null) {
+                    sample = Boolean(frame[rowEntry.eventIndex] & (1 << rowEntry.bit));
+                } else if (type === 'event' || type === 'eventAnalog') {
+                    sample = frame[rowEntry.eventIndex];
+                } else if (type === 'eventMode') {
+                    const states = {OFF: 0, IGNITION_ON: 1, STARTING: 2, RUNNING: 3, IGNITION_OFF: 4};
+                    sample = states[frame[rowEntry.eventIndex]] / 4;
+                } else {
+                    sample = value(frame);
+                }
+                if (sample == null) continue;
+                const time = type === 'analog' ? frame.t : frame[0];
+                const x = left + (time - start) / Math.max(1, span) * plotWidth;
+                if (previous !== null && type !== 'analog') {
+                    const previousY = type === 'eventAnalog' || type === 'eventMode'
+                        ? center + rowHeight * .29 - previous * rowHeight * .58
+                        : center + rowHeight * .20 - Number(previous) * rowHeight * .40;
+                    signals.lineTo(x, previousY);
+                }
+            const y = type === 'analog' || type === 'eventAnalog' || type === 'eventMode'
+                ? center + rowHeight * .29 - sample * rowHeight * .58
+                : center + rowHeight * .20 - Number(sample) * rowHeight * .40;
+            if (drawing) signals.lineTo(x, y);
+            else { signals.moveTo(x, y); drawing = true; }
+                previous = sample;
+        }
+        signals.stroke();
+        signals.restore();
+    }
+    const marker = left + (us - start) / Math.max(1, span) * plotWidth;
+    signals.strokeStyle = '#ffffff';
+    signals.lineWidth = 1;
+    signals.beginPath();
+    signals.moveTo(marker, top);
+    signals.lineTo(marker, height - bottom);
+    signals.stroke();
+    signals.fillStyle = '#a1b2c1';
+    signals.fillText('Время записи, с', left, height - 5);
 }
 
 let lastTime = -1;

@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import wire
+from . import revs, strategy, wire
 from .ecu import Controller
 from .native_model import NativeEngine
 from .recording import Recording
@@ -19,8 +19,10 @@ from .run import Experiment, Scenario, advance
 
 
 @contextmanager
-def start_ecu(drop_reply: int | None, rtl_decoder: Path | None = None):
+def start_ecu(drop_reply: int | None, rtl_decoder: Path | None = None, *, rev_demo: bool = False):
     cmd = [sys.executable, "-m", "engine_stand", "ecu", "--port", "0"]
+    if rev_demo:
+        cmd.append("--rev-demo")
     if rtl_decoder is not None:
         cmd += ["--rtl-decoder", str(rtl_decoder)]
     if drop_reply is not None:
@@ -97,6 +99,9 @@ def main(argv=None) -> int:
     start = subs.add_parser("demo", help="run engine + new ECU subprocess")
     engine = subs.add_parser("engine", help="run engine against a separately started ECU")
     engine.add_argument("--port", type=int, default=wire.DEFAULT_PORT)
+    for sub in (ecu, start, engine):
+        sub.add_argument("--rev-demo", action="store_true",
+                         help="use the long native demo with idle, 2500 and 4000 rpm stages")
     for sub in (ecu, start):
         sub.add_argument("--rtl-decoder", type=Path, metavar="LIB",
                          help="decode the test 60-2 wheel with the Verilator shared library")
@@ -107,11 +112,15 @@ def main(argv=None) -> int:
         sub.add_argument("--record", type=Path, metavar="DIR", help="write native WAV and HTML replay")
         sub.add_argument("--speed", type=float, default=0, help="virtual speed in percent, 0 = unpaced")
         sub.add_argument("--interactive", action="store_true", help="start paused, enable stepping")
-        sub.add_argument("--duration-ms", type=int, default=5000)
+        sub.add_argument("--duration-ms", type=int)
         sub.add_argument("--starter-ms", type=int, default=1500, help="time to disconnect starter")
-        sub.add_argument("--fuel-cut-ms", type=int, default=3000, help="time to disconnect injectors")
+        sub.add_argument("--starter-delay-ms", type=int, default=0,
+                         help="key-on delay before engaging the starter")
+        sub.add_argument("--ignition-off-ms", type=int,
+                         help="switch ignition supply off at this simulation time")
+        sub.add_argument("--fuel-cut-ms", type=int, help="time to disconnect injectors")
         sub.add_argument("--phase-deg", type=float, default=0, help="initial angle, engine only")
-        sub.add_argument("--load-step-nm", type=float, default=4.0, help="extra load from 2100 to 2700 ms")
+        sub.add_argument("--load-step-nm", type=float, help="extra load from 2100 to 2700 ms")
     args = parser.parse_args(argv)
     if args.mode != "demo":
         min_port = 0 if args.mode == "ecu" else 1  # 0 = OS-assigned listen port
@@ -120,24 +129,34 @@ def main(argv=None) -> int:
     if getattr(args, "drop_reply", None) is not None and args.drop_reply < 0:
         parser.error("sequence must be nonnegative")
     if args.mode == "ecu":
+        calculate = revs.calculate_setpoints if args.rev_demo else strategy.calculate
         decoder_context = RtlDecoder(args.rtl_decoder) if args.rtl_decoder else nullcontext()
         with decoder_context as decoder:
-            wire.serve(args.port, args.drop_reply, controller=Controller(decoder))
+            wire.serve(args.port, args.drop_reply, controller=Controller(decoder, calculate=calculate))
         return 0
 
     if not math.isfinite(args.speed) or args.speed < 0:
         parser.error("speed must be finite and nonnegative")
     if args.record and args.native is None:
         parser.error("--record requires --native")
-    scenario = Scenario(args.duration_ms, args.starter_ms, args.fuel_cut_ms, args.phase_deg, args.load_step_nm)
-    service = start_ecu(args.drop_reply, args.rtl_decoder) if args.mode == "demo" else nullcontext(args.port)
+    if args.rev_demo and args.native is None:
+        parser.error("--rev-demo requires --native")
+    duration = args.duration_ms if args.duration_ms is not None else (revs.DURATION_MS if args.rev_demo else 5000)
+    cut = args.fuel_cut_ms if args.fuel_cut_ms is not None else (revs.FUEL_CUT_MS if args.rev_demo else 3000)
+    load = args.load_step_nm if args.load_step_nm is not None else (0.0 if args.rev_demo else 4.0)
+    scenario = Scenario(duration, args.starter_ms, cut, args.phase_deg, load, args.rev_demo,
+                        args.starter_delay_ms, args.ignition_off_ms)
+    service = (start_ecu(args.drop_reply, args.rtl_decoder, rev_demo=args.rev_demo)
+               if args.mode == "demo" else nullcontext(args.port))
     with ExitStack() as stack:
         model = stack.enter_context(NativeEngine(args.native, scenario.initial_angle)) if args.native else None
         port = stack.enter_context(service)
         link = stack.enter_context(wire.Link(port))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
         recording = stack.enter_context(Recording(args.record, model)) if args.record and model else None
-        run = Experiment(scenario, link.step, trace, engine=model, observe=recording.observe if recording else None)
+        run = Experiment(scenario, link.step, trace, engine=model,
+                         set_throttle=model.set_throttle if model and args.rev_demo else None,
+                         observe=recording.observe if recording else None)
         wall = time.monotonic()
         if args.interactive:
             debugger(run, args.speed)

@@ -57,16 +57,20 @@ class Engine:
     def ckp(self) -> bool:
         return crank_level(self.angle)
 
-    def advance(self, pins: Outputs, starter: bool, load_nm: float) -> int:
+    def advance(self, pins: Outputs, starter: bool, load_nm: float,
+                ignition_on: bool = True) -> int:
         """Apply pins for [t, t+dt). Return mask of charges ignited at t."""
         fired = 0
         starter_nm = 36 * max(0.0, 1 - self.rpm / 450) if starter else 0.0
         torque = starter_nm - (5.0 + 0.12 * self.omega + load_nm)
         for i, (cyl, tdc) in enumerate(zip(self.cylinders, _COMPRESSION_TDC)):
             bit = 1 << i
-            if pins.injectors & bit:
+            if ignition_on and pins.injectors & bit:
                 cyl.port_mg = min(16.0, cyl.port_mg + _FLOW_MG_PER_S * _DT)
-            if pins.coils & bit:
+            if not ignition_on:
+                # Ignition supply cut cancels dwell without producing a spark.
+                cyl.coil_since_us = None
+            elif pins.coils & bit:
                 if cyl.coil_since_us is None:
                     cyl.coil_since_us = self.time_us
             elif cyl.coil_since_us is not None:

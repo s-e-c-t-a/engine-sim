@@ -7,7 +7,7 @@ import sys
 from .profile import Outputs, STEP_US, crank_level
 
 AUDIO_HZ = 44100
-_ABI_VERSION = 1
+_ABI_VERSION = 2
 
 
 class State(c.Structure):
@@ -33,7 +33,7 @@ class NativeEngine:
         lib.engine_stand_destroy.restype = None
         lib.engine_stand_read_state.argtypes = [handle, c.POINTER(State)]
         lib.engine_stand_read_state.restype = None
-        lib.engine_stand_step.argtypes = [handle, c.c_uint8, c.c_uint8, c.c_int, c.c_double]
+        lib.engine_stand_step.argtypes = [handle, c.c_uint8, c.c_uint8, c.c_int, c.c_int, c.c_double]
         lib.engine_stand_step.restype = c.c_int
         lib.engine_stand_read_audio.argtypes = [handle, c.POINTER(c.c_int16), c.c_int]
         lib.engine_stand_read_audio.restype = c.c_int
@@ -70,10 +70,25 @@ class NativeEngine:
     def ckp(self) -> bool:
         return crank_level(self.angle)
 
-    def advance(self, pins: Outputs, starter: bool, load_nm: float) -> int:
+    def set_throttle(self, opening: float) -> None:
         if not self._handle:
             raise RuntimeError("native engine is closed")
-        mask = self.lib.engine_stand_step(self._handle, pins.coils, pins.injectors, int(starter), load_nm)
+        if not 0 <= opening <= 1:
+            raise ValueError("throttle opening must be in [0, 1]")
+        try:
+            setter = self.lib.engine_stand_set_throttle
+        except AttributeError as exc:
+            raise RuntimeError("rebuild engine-sim-stand to use throttle control") from exc
+        setter.argtypes = [c.c_void_p, c.c_double]
+        setter.restype = None
+        setter(self._handle, opening)
+
+    def advance(self, pins: Outputs, starter: bool, load_nm: float,
+                ignition_on: bool = True) -> int:
+        if not self._handle:
+            raise RuntimeError("native engine is closed")
+        mask = self.lib.engine_stand_step(self._handle, pins.coils, pins.injectors,
+                                          int(starter), int(ignition_on), load_nm)
         if mask == -2:
             raise RuntimeError(f"native physics left the CKP sampling envelope at t={self.time_us} us")
         if not 0 <= mask <= 15:
