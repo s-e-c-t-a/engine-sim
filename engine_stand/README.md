@@ -181,3 +181,18 @@ python3 -m engine_stand.experiments.overrun --native build/native/libengine-sim-
 ```
 
 Автопрогон с РХХ длится 10 с по умолчанию и сохраняет подачу топлива до конца, если не задан `--fuel-cut-ms`. В живой панели можно вручную открыть и отпустить дроссель либо изменить нагрузку. Последняя команда записывает 20-секундный опыт с прогазовкой, ПХХ и ступенью нагрузки. [Результаты опыта](../docs/ECU_THROTTLE_STAGE_REVIEW_RU.md#рхх-и-возврат-после-пхх), [MTR1/v5](../docs/ECU_STAND_UDP_V1.md#расширение-mtr1v5-для-регулятора-холостого-хода).
+
+### Широкополосный зонд
+
+После пересборки нативной библиотеки живая панель и реплей показывают λ зонда. В CSV `collector_lambda` описывает смешанный газ в коллекторе, `wideband_lambda` — показание зонда с задержкой и насыщением. `spark_lambda_1`…`spark_lambda_4` относятся к газу в каждом цилиндре в момент искры. Пустое поле означает отсутствие отсчёта, а `inf` в `collector_lambda` — воздух без значимого количества топлива. Сигнал зонда используется для диагностики.
+
+```bash
+python3 -m engine_stand.experiments.overrun --native build/native/libengine-sim-stand.so \
+  --idle-rpm 900 --idle-load-nm 3 --trace build/native/wideband/trace.csv \
+  --record build/native/wideband
+python3 -m engine_stand.experiments.air_load --native build/native/libengine-sim-stand.so \
+  --in-process --cam --ramp-s .5 --throttle .137 --load-nm 15 \
+  --duration-ms 12000 --fuel-cut-ms 11000 --trace build/native/wideband/steady.csv
+```
+
+[Условия, сравнение сигналов и задержки](../docs/ECU_THROTTLE_STAGE_REVIEW_RU.md#широкополосный-зонд-в-выпуске).

@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from .profile import Outputs, STEP_US, cam_level, crank_level
+from .sensors import WidebandSensorModel
 
 AUDIO_HZ = 44100
 _ABI_VERSION = 3
@@ -60,6 +61,13 @@ class NativeEngine:
         self.state = State()
         self._pcm = (c.c_int16 * 8192)()
         self._spark_lambda = (c.c_double * 4)()
+        self._read_collector_lambda = getattr(lib, "engine_stand_read_collector_lambda", None)
+        if self._read_collector_lambda is not None:
+            self._read_collector_lambda.argtypes = [handle]
+            self._read_collector_lambda.restype = c.c_double
+        self._wideband = WidebandSensorModel()
+        self.collector_lambda: float | None = None
+        self.wideband_lambda: float | None = None
         self._spark_charge = (Charge * 4)()
         self._read_charge = getattr(lib, "engine_stand_read_charge", None)
         if self._read_charge is not None:
@@ -139,6 +147,10 @@ class NativeEngine:
             raise RuntimeError(f"invalid native step at t={self.time_us} us")
         self.time_us += STEP_US
         self.lib.engine_stand_read_state(self._handle, c.byref(self.state))
+        if self._read_collector_lambda is not None:
+            collector = self._read_collector_lambda(self._handle)
+            self.collector_lambda = collector if collector >= 0 else None
+            self.wideband_lambda = self._wideband.advance(self.collector_lambda, STEP_US / 1e6)
         return mask
 
     def set_intake_temperature(self, celsius: float) -> None:

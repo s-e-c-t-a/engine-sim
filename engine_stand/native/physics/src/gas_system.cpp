@@ -119,9 +119,12 @@ double GasSystem::react(double n, const Mix &mix) {
         m_state.mix.p_fuel = new_system_n_fuel / new_system_n;
         m_state.mix.p_inert = new_system_n_inert / new_system_n;
         m_state.mix.p_o2 = new_system_n_o2 / new_system_n;
+        m_state.mix.reactedFuel = (m_state.mix.reactedFuel * system_n + a_n_fuel) / new_system_n;
+        m_state.mix.reactedOxygen = (m_state.mix.reactedOxygen * system_n + a_n_o2) / new_system_n;
     }
     else {
         m_state.mix.p_fuel = m_state.mix.p_inert = m_state.mix.p_o2 = 0;
+        m_state.mix.reactedFuel = m_state.mix.reactedOxygen = 0;
     }
 
     return a_n_fuel;
@@ -249,9 +252,12 @@ double GasSystem::gainN(double dn, double E_k_per_mol, const Mix &mix) {
         m_state.mix.p_fuel = (m_state.mix.p_fuel * current_n + dn * mix.p_fuel) / next_n;
         m_state.mix.p_inert = (m_state.mix.p_inert * current_n + dn * mix.p_inert) / next_n;
         m_state.mix.p_o2 = (m_state.mix.p_o2 * current_n + dn * mix.p_o2) / next_n;
+        m_state.mix.reactedFuel = (m_state.mix.reactedFuel * current_n + dn * mix.reactedFuel) / next_n;
+        m_state.mix.reactedOxygen = (m_state.mix.reactedOxygen * current_n + dn * mix.reactedOxygen) / next_n;
     }
     else {
         m_state.mix.p_fuel = m_state.mix.p_inert = m_state.mix.p_o2 = 0;
+        m_state.mix.reactedFuel = m_state.mix.reactedOxygen = 0;
     }
 
     return -dn;

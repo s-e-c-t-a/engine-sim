@@ -15,6 +15,10 @@ class GasSystem {
             double p_fuel;
             double p_inert;
             double p_o2;
+            // Moles of reactants bound in products per mole of gas.
+            // These tracers do not contribute to volume, energy or mass.
+            double reactedFuel = 0;
+            double reactedOxygen = 0;
         };
 
         struct State {

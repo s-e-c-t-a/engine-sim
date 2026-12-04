@@ -11,6 +11,28 @@ TEST(GasSystemTests, GasSystemSanity) {
     system.initialize(0.0, 0.0, 0.0);
 }
 
+TEST(GasSystemTests, ExhaustReactantsAreTrackedThroughReactionAndFlow) {
+    GasSystem chamber, collector;
+    const GasSystem::Mix mixture{0.02, 0.78, 0.20};
+    chamber.initialize(2 * units::atm, units::L, units::celcius(25.0), mixture);
+    collector.initialize(units::atm, units::L, units::celcius(25.0));
+    const double fuel = chamber.n_fuel();
+    const double oxygen = chamber.n_o2();
+    ASSERT_GT(chamber.react(chamber.n(), mixture), 0);
+
+    GasSystem::FlowParameters flow{GasSystem::k_carb(100), 0.001,
+        1, 0, 0.01, 0.01, &chamber, &collector};
+    ASSERT_GT(GasSystem::flow(flow), 0);
+    EXPECT_GT(collector.mix().reactedOxygen, 0);
+    EXPECT_GT(collector.mix().reactedFuel, 0);
+    EXPECT_NEAR(chamber.n_fuel() + collector.n_fuel()
+        + chamber.mix().reactedFuel * chamber.n()
+        + collector.mix().reactedFuel * collector.n(), fuel, 1e-12);
+    EXPECT_NEAR(chamber.n_o2() + collector.n_o2()
+        + chamber.mix().reactedOxygen * chamber.n()
+        + collector.mix().reactedOxygen * collector.n(), oxygen, 1e-12);
+}
+
 TEST(GasSystemTests, AdiabaticEnergyConservation) {
     constexpr double pistonArea = units::area(1.0, units::cm2);
     constexpr double vesselHeight = units::distance(1.0, units::cm);

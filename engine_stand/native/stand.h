@@ -37,6 +37,8 @@ STAND_EXPORT int engine_stand_set_idle_bypass(EngineStand *stand, double opening
 STAND_EXPORT int engine_stand_set_intake_temperature(EngineStand *stand, double kelvin);
 // Lambda at spark request (negative if unavailable) and crank inertia times acceleration.
 STAND_EXPORT double engine_stand_read_combustion(EngineStand *stand, double lambda[4]);
+// Lambda inferred from mixed collector gas. Negative means unavailable; +inf is fuel-free air.
+STAND_EXPORT double engine_stand_read_collector_lambda(EngineStand *stand);
 // Compression spark at the start of the last step. Negative values mean no sample.
 typedef struct EngineStandCharge {
     double air_equivalent_mg; // from unreacted oxygen, includes oxygen in residual gas

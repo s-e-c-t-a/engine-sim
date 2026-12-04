@@ -38,6 +38,7 @@ a { color: #79e1d7; }
     <div><span>Время, с</span><output id="time"></output></div>
     <div><span>Коленвал, об/мин</span><output id="rpm"></output></div>
     <div><span>Впуск, кПа</span><output id="map"></output></div>
+    <div data-wideband hidden><span>λ зонда</span><output id="widebandLambda"></output></div>
     <div><span>Топливо, мг</span><output id="fuel"></output></div>
     <div><span>Синхронизация ДПКВ</span><output id="sync"></output></div>
     <div><span>Зажигание</span><output id="ignition"></output></div>
@@ -102,6 +103,8 @@ const hasAir = frames.some(frame => frame.air_source != null);
 document.querySelectorAll('[data-air]').forEach(element => { element.hidden = !hasAir; });
 const hasIdle = frames.some(frame => frame.idle_bypass != null);
 document.querySelectorAll('[data-idle]').forEach(element => { element.hidden = !hasIdle; });
+const hasWideband = frames.some(frame => frame.wideband_lambda != null);
+byId('widebandLambda').parentElement.hidden = !hasWideband;
 const firstPhaseSync = signalEvents.find(event => event[9] === true);
 const audio = byId('audio');
 const engine = byId('engine');
@@ -152,6 +155,7 @@ function drawFrame(f, us) {
     byId('time').value = (us / 1e6).toFixed(2);
     byId('rpm').value = Math.round(f.rpm);
     byId('map').value = f.map.toFixed(1);
+    byId('widebandLambda').value = f.wideband_lambda?.toFixed(2) ?? '—';
     byId('fuel').value = f.fuel.toFixed(1);
     byId('sync').value = f.sync ? 'Захват' : 'Поиск';
     byId('ignition').value = f.ignition ? 'ВКЛ' : 'ВЫКЛ';
@@ -255,6 +259,10 @@ function drawSignals(us) {
             {label: 'Воздух · 0–600 мг/цикл', color: '#79e1d7', value: frame => (frame.air_mg ?? 0) / 600, type: 'analog'},
             {label: 'Топливо · 0–50 мг/цикл', color: '#f0a8ff', value: frame => (frame.cycle_fuel_mg ?? 0) / 50, type: 'analog'},
         ] : []),
+        ...(hasWideband ? [
+            {label: 'λ зонда · 0–10,12', color: '#c4e487', value: frame => frame.wideband_lambda == null
+                ? null : frame.wideband_lambda / 10.12, type: 'analog'},
+        ] : []),
         {label: 'Зажигание', color: '#ffe082', eventIndex: 5, type: 'event'},
         {label: 'Режим стенда · состояния в readout', color: '#f0a8ff', eventIndex: 7, type: 'eventMode'},
         {label: 'Бензонасос', color: '#ff9e64', eventIndex: 6, type: 'event'},
@@ -317,7 +325,11 @@ function drawSignals(us) {
             } else {
                 sample = value(frame);
             }
-            if (sample == null) continue;
+            if (sample == null) {
+                drawing = false;
+                previous = null;
+                continue;
+            }
             const time = timeOf(frame);
             const x = left + (time - start) / Math.max(1, span) * plotWidth;
             if (previous !== null && type !== 'analog') signals.lineTo(x, yFor(previous));

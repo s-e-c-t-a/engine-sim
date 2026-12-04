@@ -8,7 +8,8 @@ from engine_stand.air_charge import (FuelModel, LoadSample, SpeedDensity, Steady
 from engine_stand.ecu import Controller
 from engine_stand.profile import PROFILE_ID, STEP_US
 from engine_stand.reflex import Decoder
-from engine_stand.sensors import AirSource, LinearCalibration, MapSensorModel, RawAirSample, adc_voltage
+from engine_stand.sensors import (AirSource, LinearCalibration, MapSensorModel, RawAirSample,
+                                  WidebandSensorModel, adc_voltage)
 from engine_stand.strategy import Status, calculate
 from engine_stand import wire
 
@@ -110,6 +111,18 @@ class AirChargeTests(unittest.TestCase):
         self.assertEqual(cmd.air_charge_mg, 200)
         self.assertGreater(cmd.injector_us, 0)
         self.assertFalse(cmd.sensor_fault)
+
+
+class WidebandSensorTests(unittest.TestCase):
+    def test_hot_probe_lags_and_saturates_during_fuel_cut(self):
+        sensor = WidebandSensorModel()
+        self.assertIsNone(sensor.advance(None, .08))
+        self.assertEqual(sensor.advance(1.0, .08), 1.0)
+        expected = 1.0 + (10.12 - 1.0) * (1 - 1 / math.e)
+        for inlet, seconds, outlet in ((math.inf, .08, expected), (math.inf, 4, 10.12), (.6, 4, .75)):
+            measured = sensor.advance(inlet, seconds)
+            assert measured is not None
+            self.assertAlmostEqual(measured, outlet)
 
 
 class AirProtocolTests(unittest.TestCase):

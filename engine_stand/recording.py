@@ -194,6 +194,8 @@ class Recording:
             "ignition": sample.ignition_on, "pump": sample.pump_on,
             "rail_kpa": round(sample.rail_pressure_kpa, 1),
             "mode": sample.engine_mode,
+            "wideband_lambda": (None if e.wideband_lambda is None
+                                else round(e.wideband_lambda, 4)),
         })
         if sample.throttle is not None:
             self.frames[-1]["throttle"] = round(sample.throttle, 5)

@@ -205,6 +205,7 @@ function update(s) {
     $('rpm').value = Math.round(f.rpm);
     $('ecuRpm').value = f.sync ? f.ecu_rpm : '—';
     $('map').value = f.map_kpa.toFixed(1);
+    $('widebandLambda').value = f.wideband_lambda?.toFixed(2) ?? '—';
     document.querySelectorAll('[data-pedal]').forEach(element => { element.hidden = !s.pedal_available; });
     document.querySelectorAll('[data-air]').forEach(element => { element.hidden = f.air_source == null; });
     if (f.air_source != null) {

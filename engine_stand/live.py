@@ -72,7 +72,7 @@ class LiveRun:
                     sync=sample.status.synced, ecu_rpm=sample.status.rpm, starter=sample.starter,
                     ignition_on=sample.ignition_on, pump=sample.pump_on,
                     rail_kpa=round(sample.rail_pressure_kpa, 1), load_nm=sample.load_nm,
-                    throttle=sample.throttle)
+                    throttle=sample.throttle, wideband_lambda=engine.wideband_lambda)
         if sample.air_sample is not None:
             raw, status = sample.air_sample, sample.status
             measured = decode_air_sample(raw)

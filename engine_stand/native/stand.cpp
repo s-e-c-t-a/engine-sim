@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 
 namespace {
@@ -263,6 +264,18 @@ int engine_stand_set_intake_temperature(EngineStand *stand, double kelvin) {
 double engine_stand_read_combustion(EngineStand *stand, double lambda[4]) {
     std::copy(stand->sparkLambda.begin(), stand->sparkLambda.end(), lambda);
     return stand->crankNetNm;
+}
+
+double engine_stand_read_collector_lambda(EngineStand *stand) {
+    const auto mix = stand->engine.getExhaustSystem(0)->getSystem()->mix();
+    const double oxygen = mix.p_o2 + mix.reactedOxygen;
+    const double fuel = mix.p_fuel + mix.reactedFuel;
+    // The collector initially contains inert fill gas. Wait until it carries a sample.
+    constexpr double minFraction = 1e-9;
+    if (fuel > minFraction) {
+        return oxygen / (fuel * stand->engine.getFuel()->getMolecularAfr());
+    }
+    return oxygen > minFraction ? std::numeric_limits<double>::infinity() : -1;
 }
 
 void engine_stand_read_charge(EngineStand *stand, EngineStandCharge charge[4]) {

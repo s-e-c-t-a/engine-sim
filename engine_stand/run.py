@@ -7,6 +7,7 @@ import time
 from typing import Protocol, TextIO
 
 from . import revs
+from .native_model import NativeEngine
 from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
 from .strategy import Status
@@ -139,6 +140,8 @@ class Experiment:
                             "overrun_cut")
             if scenario.idle_control:
                 columns += ("idle_bypass", "idle_target_rpm")
+            if isinstance(self.engine, NativeEngine):
+                columns += ("collector_lambda", "wideband_lambda")
             self.writer.writerow(columns)
         self.first_sync_us: int | None = None
         self.first_phase_sync_us: int | None = None
@@ -184,6 +187,8 @@ class Experiment:
             opening = inputs.throttle
         manifold_kpa = e.state.manifold_kpa if s.rev_demo or self.air_sensor is not None else None
         manifold_kelvin = e.state.manifold_kelvin if self.air_sensor is not None else None
+        exhaust = ((e.collector_lambda, e.wideband_lambda)
+                   if self.writer is not None and isinstance(e, NativeEngine) else ())
         raw_air = None
         if self.air_sensor is not None:
             raw_air = self.air_sensor.sample(t, manifold_kpa, manifold_kelvin, opening)
@@ -276,7 +281,7 @@ class Experiment:
                         int(self.status.sensor_fault), manifold_kelvin, int(self.status.overrun_cut))
             if s.idle_control:
                 row += (self.status.idle_bypass, self.status.idle_target_rpm)
-            self.writer.writerow(row)
+            self.writer.writerow(row + exhaust)
         if self.observe is not None:
             if not ignition_on:
                 mode = "IGNITION_OFF" if e.rpm >= 50 else "OFF"

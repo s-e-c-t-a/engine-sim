@@ -115,3 +115,25 @@ class MapSensorModel:
         return RawAirSample(self.source, adc_code(self.calibration.voltage(self.pressure)),
                             adc_code(iat_voltage(self.temperature)),
                             adc_code(TPS_CALIBRATION.voltage(throttle)))
+
+
+class WidebandSensorModel:
+    """Already heated probe and controller. Input is mixed collector gas."""
+
+    # Bosch LT4 indicated range. The 80 ms time constant is a bench assumption.
+    MIN_LAMBDA = 0.75
+    MAX_LAMBDA = 10.12
+
+    def __init__(self):
+        self.value: float | None = None
+
+    def advance(self, collector_lambda: float | None, dt_s: float) -> float | None:
+        if collector_lambda is None:
+            self.value = None
+        else:
+            target = min(self.MAX_LAMBDA, max(self.MIN_LAMBDA, collector_lambda))
+            if self.value is None:
+                self.value = target
+            else:
+                self.value += -math.expm1(-dt_s / 0.08) * (target - self.value)
+        return self.value
