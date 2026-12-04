@@ -137,7 +137,7 @@ class Experiment:
                 columns += ("air_source", "load_adc", "map_voltage_v", "map_sensor_kpa",
                             "iat_adc", "iat_c", "tps_adc", "tps_sensor", "air_charge_mg",
                             "cycle_fuel_mg", "target_lambda", "sensor_fault", "manifold_kelvin",
-                            "overrun_cut", "air_input_fault")
+                            "overrun_cut", "air_input_fault", "transient_fuel_mg")
             if scenario.idle_control:
                 columns += ("idle_bypass", "idle_target_rpm")
             if isinstance(self.engine, NativeEngine):
@@ -279,7 +279,7 @@ class Experiment:
                         raw_air.tps_adc, measured.throttle, self.status.air_charge_mg,
                         self.status.cycle_fuel_mg, self.status.target_lambda,
                         int(self.status.sensor_fault), manifold_kelvin, int(self.status.overrun_cut),
-                        measured.fault)
+                        measured.fault, self.status.transient_fuel_mg)
             if s.idle_control:
                 row += (self.status.idle_bypass, self.status.idle_target_rpm)
             self.writer.writerow(row + exhaust)

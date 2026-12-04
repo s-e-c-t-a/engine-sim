@@ -1,7 +1,9 @@
 """Slow control loop. Input: measured status. Output: one immutable command set."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import math
 
 from .air_charge import LoadSample, SpeedDensity, FuelModel, AirChargeEstimator
+from .sensors import AirSource
 
 UPDATE_US = 10_000
 VALID_US = 40_000
@@ -33,6 +35,7 @@ class Status:
     overrun_cut: bool = False
     idle_bypass: float | None = None
     idle_target_rpm: int | None = None
+    transient_fuel_mg: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class Setpoints:
     sensor_fault: bool = False
     spark_reference_deg: int = 42  # tooth used to schedule dwell and spark, degrees BTDC
     sequential_injection_deg: int = 270  # start of pulse, degrees before compression TDC
+    transient_fuel_mg: float = 0.0
 
 
 def overrun_cut(status: Status, active: bool) -> bool:
@@ -57,6 +61,73 @@ def overrun_cut(status: Status, active: bool) -> bool:
     if active:
         return status.rpm > OVERRUN_EXIT_RPM and load.throttle < OVERRUN_OPEN_TPS
     return status.rpm >= OVERRUN_ENTER_RPM and load.throttle <= OVERRUN_CLOSED_TPS
+
+
+class TransientFuel:
+    """Optional test-i4 enrichment estimated from MAP rise during pedal opening."""
+
+    MIN_TPS_RATE = 0.4  # fraction per second
+    MIN_MAP_RATE = 40.0  # kPa per second
+    MAP_FILTER_S = 0.020
+    PRESSURE_LOOKAHEAD_S = 0.025
+    MIN_ADDITION = 0.001  # end the decay below 0.1% of the base dose
+    BASE_TARGET_WITHOUT_ADDITION = 0.90
+
+    def __init__(self, *, max_fraction: float, decay_s: float):
+        if not (math.isfinite(max_fraction) and 0 < max_fraction <= 1
+                and math.isfinite(decay_s) and decay_s > 0):
+            raise ValueError("transient fuel requires a fraction in (0, 1] and a positive decay")
+        self.max_fraction = max_fraction
+        self.decay_s = decay_s
+        self.previous: tuple[int, float, float] | None = None
+        self.map_rate = 0.0
+        self.fraction = 0.0
+
+    def apply(self, t_us: int, status: Status, command: Setpoints) -> Setpoints:
+        load = status.load
+        if (not status.synced or status.rpm < 450 or command.sensor_fault
+                or command.cycle_fuel_mg <= 0 or load is None or load.fault
+                or not load.throttle_valid or load.source != AirSource.MAP
+                or load.manifold_kpa is None or load.manifold_kpa <= 0):
+            self.previous = None
+            self.map_rate = self.fraction = 0.0
+            return command
+
+        pressure = load.manifold_kpa
+        previous = self.previous
+        self.previous = (t_us, pressure, load.throttle)
+        if previous is None or not 0 < t_us - previous[0] <= VALID_US:
+            self.map_rate = self.fraction = 0.0
+            return command
+
+        then, previous_pressure, previous_tps = previous
+        dt_s = (t_us - then) / 1e6
+        tps_change = load.throttle - previous_tps
+        if tps_change < 0:
+            self.map_rate = self.fraction = 0.0
+            return command
+
+        rate = (pressure - previous_pressure) / dt_s
+        self.map_rate += -math.expm1(-dt_s / self.MAP_FILTER_S) * (rate - self.map_rate)
+        self.fraction *= math.exp(-dt_s / self.decay_s)
+        if tps_change / dt_s >= self.MIN_TPS_RATE:
+            rise = max(0.0, self.map_rate - self.MIN_MAP_RATE)
+            estimated = min(self.max_fraction, self.PRESSURE_LOOKAHEAD_S * rise / pressure)
+            self.fraction = max(self.fraction, estimated)
+        if self.fraction < self.MIN_ADDITION:
+            self.fraction = 0.0
+            return command
+
+        # The bench calibration already enriches the base dose at high MAP.
+        blend = ((command.target_lambda - self.BASE_TARGET_WITHOUT_ADDITION)
+                 / (1.0 - self.BASE_TARGET_WITHOUT_ADDITION))
+        applied = self.fraction * min(1.0, max(0.0, blend))
+        if applied < self.MIN_ADDITION:
+            return command
+        additional = command.cycle_fuel_mg * applied
+        return replace(command, cycle_fuel_mg=command.cycle_fuel_mg + additional,
+                       injector_us=round(command.injector_us * (1 + applied)),
+                       transient_fuel_mg=additional)
 
 
 class IdleControl:

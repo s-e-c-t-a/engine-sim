@@ -10,7 +10,7 @@ from engine_stand.profile import PROFILE_ID, STEP_US
 from engine_stand.reflex import Decoder
 from engine_stand.sensors import (ADC_MAX, AirSource, LinearCalibration, MapSensorModel, RawAirSample,
                                   WidebandSensorModel, adc_voltage)
-from engine_stand.strategy import Status, calculate
+from engine_stand.strategy import Status, TransientFuel, calculate
 from engine_stand import wire
 
 
@@ -134,6 +134,59 @@ class WidebandSensorTests(unittest.TestCase):
             measured = sensor.advance(inlet, seconds)
             assert measured is not None
             self.assertAlmostEqual(measured, outlet)
+
+
+class TransientFuelTests(unittest.TestCase):
+    def test_map_rise_adds_bounded_fuel_then_returns_to_base(self):
+        trim = TransientFuel(max_fraction=.2, decay_s=.030)
+        idle = Status(True, 1500, 0, load=LoadSample(25, .02))
+        opening = Status(True, 1500, 0, load=LoadSample(45, .2))
+        self.assertEqual(trim.apply(0, idle, calculate(0, idle)), calculate(0, idle))
+        base = calculate(10_000, opening)
+        boosted = trim.apply(10_000, opening, base)
+        self.assertAlmostEqual(boosted.transient_fuel_mg, base.cycle_fuel_mg * .2)
+        self.assertGreater(boosted.injector_us, base.injector_us)
+        self.assertEqual(boosted.advance_deg, base.advance_deg)
+        self.assertEqual(boosted.target_lambda, base.target_lambda)
+        for t in range(20_000, 190_000, 10_000):
+            base = calculate(t, opening)
+            held = trim.apply(t, opening, base)
+            self.assertLessEqual(held.transient_fuel_mg, boosted.transient_fuel_mg)
+            boosted = held
+        self.assertEqual(held, base)
+
+    def test_overrun_recovery_and_slow_opening_leave_no_stale_addition(self):
+        ecu = Controller(transient_fuel=TransientFuel(max_fraction=.25, decay_s=.04))
+        with patch.object(Decoder, "status", return_value=Status(True, 3000, 0)):
+            _, start = ecu.step(0, False, load=LoadSample(30, .05))
+            _, raised = ecu.step(10_000, False, load=LoadSample(44, .7))
+            _, cut = ecu.step(20_000, False, load=LoadSample(15, .02))
+            _, recovered = ecu.step(30_000, False, load=LoadSample(45, .04))
+            _, slow = ecu.step(40_000, False, load=LoadSample(50, .042))
+        self.assertEqual(start.transient_fuel_mg, 0)
+        self.assertGreater(raised.transient_fuel_mg, 0)
+        self.assertTrue(cut.overrun_cut)
+        self.assertEqual(cut.cycle_fuel_mg, 0)
+        self.assertEqual(cut.transient_fuel_mg, 0)
+        self.assertFalse(recovered.overrun_cut)
+        self.assertGreater(recovered.cycle_fuel_mg, 0)
+        self.assertEqual(recovered.transient_fuel_mg, 0)
+        self.assertEqual(slow.transient_fuel_mg, 0)
+
+    def test_base_high_load_enrichment_and_sensor_fault_supersede_addition(self):
+        trim = TransientFuel(max_fraction=.25, decay_s=.020)
+        idle = Status(True, 1500, 0, load=LoadSample(25, .02))
+        opening = Status(True, 1500, 0, load=LoadSample(45, .2))
+        high = Status(True, 1500, 0, load=LoadSample(80, .7))
+        bad = Status(True, 1500, 0, load=LoadSample(None, .7, fault="load_circuit_high"))
+        trim.apply(0, idle, calculate(0, idle))
+        self.assertGreater(trim.apply(10_000, opening, calculate(10_000, opening)).transient_fuel_mg, 0)
+        high_base = calculate(20_000, high)
+        self.assertEqual(trim.apply(20_000, high, high_base), high_base)
+        fault_base = calculate(30_000, bad)
+        self.assertEqual(trim.apply(30_000, bad, fault_base), fault_base)
+        recovered = calculate(40_000, opening)
+        self.assertEqual(trim.apply(40_000, opening, recovered), recovered)
 
 
 class AirProtocolTests(unittest.TestCase):

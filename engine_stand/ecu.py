@@ -12,7 +12,8 @@ from .sensors import RawAirSample
 class Controller:
     def __init__(self, decoder=None, *, calculate=strategy.calculate,
                  sensor_decoder=decode_air_sample, enable_overrun_cut=True,
-                 idle_target_rpm=strategy.DEFAULT_IDLE_RPM):
+                 idle_target_rpm=strategy.DEFAULT_IDLE_RPM,
+                 transient_fuel: strategy.TransientFuel | None = None):
         self.reflex = Reflex(decoder)
         self.cam = CamDecoder()
         self.calculate = calculate
@@ -20,6 +21,7 @@ class Controller:
         self.enable_overrun_cut = enable_overrun_cut
         self.overrun_cut = False
         self.idle = strategy.IdleControl(idle_target_rpm)
+        self.transient_fuel = transient_fuel
         self.command: strategy.Setpoints | None = None
         self.next_update = 0
 
@@ -45,7 +47,9 @@ class Controller:
                     status, self.overrun_cut)
                 if self.overrun_cut:
                     self.command = replace(self.command, injector_us=0, cycle_fuel_mg=0.0,
-                                           target_lambda=0.0)
+                                           target_lambda=0.0, transient_fuel_mg=0.0)
+                if self.transient_fuel is not None:
+                    self.command = self.transient_fuel.apply(t_us, status, self.command)
             if idle_enabled is not None:
                 self.idle.update(status, enabled=idle_enabled, cut=self.overrun_cut)
             self.next_update = t_us + strategy.UPDATE_US
@@ -58,6 +62,7 @@ class Controller:
                              cycle_fuel_mg=self.command.cycle_fuel_mg,
                              target_lambda=self.command.target_lambda,
                              sensor_fault=self.command.sensor_fault,
+                             transient_fuel_mg=self.command.transient_fuel_mg,
                              overrun_cut=self.overrun_cut and status.synced)
         if idle_enabled is not None:
             status = replace(status, idle_bypass=self.idle.opening if idle_enabled else 0.0,
