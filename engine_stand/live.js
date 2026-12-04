@@ -210,7 +210,8 @@ function update(s) {
     document.querySelectorAll('[data-air]').forEach(element => { element.hidden = f.air_source == null; });
     if (f.air_source != null) {
         $('throttleApplied').value = (100 * f.throttle).toFixed(1);
-        $('mapMeasured').value = f.map_sensor.toFixed(2);
+        const mapFaults = {load_circuit_low: 'Низкий сигнал', load_circuit_high: 'Высокий сигнал'};
+        $('mapMeasured').value = f.map_sensor?.toFixed(2) ?? mapFaults[f.air_input_fault] ?? '—';
         $('mapVoltage').value = f.map_v.toFixed(3);
         $('iat').value = f.iat_c.toFixed(1);
         $('airMass').value = f.air_mg.toFixed(2);

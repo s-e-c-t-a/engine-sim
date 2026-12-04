@@ -169,7 +169,10 @@ function drawFrame(f, us) {
         byId('iat').value = f.iat_c?.toFixed(1) ?? '—';
         byId('airMass').value = f.air_mg?.toFixed(2) ?? '—';
         byId('cycleFuel').value = f.cycle_fuel_mg?.toFixed(2) ?? '—';
-        byId('sensorState').value = f.air_source == null ? '—' : f.sensor_fault ? 'Ошибка' : 'ДАД · исправны';
+        const mapFaults = {load_circuit_low: 'ДАД · низкое напряжение',
+                           load_circuit_high: 'ДАД · высокое напряжение'};
+        byId('sensorState').value = f.air_source == null ? '—'
+            : mapFaults[f.air_input_fault] ?? (f.sensor_fault ? 'Ошибка' : 'Исправны');
         byId('overrunCut').value = f.overrun_cut == null ? '—' : f.overrun_cut ? 'Активна' : 'Нет';
     }
     if (hasIdle) {
@@ -255,7 +258,8 @@ function drawSignals(us) {
             {label: 'Отсечка ПХХ', color: '#f08c74', value: frame => Number(frame.overrun_cut ?? false), type: 'analog'},
         ] : []),
         ...(hasAir ? [
-            {label: 'ДАД · 0–110 кПа', color: '#72b7ff', value: frame => (frame.map_sensor ?? 0) / 110, type: 'analog'},
+            {label: 'ДАД · 0–110 кПа', color: '#72b7ff', value: frame => frame.map_sensor == null
+                ? null : frame.map_sensor / 110, type: 'analog'},
             {label: 'Воздух · 0–600 мг/цикл', color: '#79e1d7', value: frame => (frame.air_mg ?? 0) / 600, type: 'analog'},
             {label: 'Топливо · 0–50 мг/цикл', color: '#f0a8ff', value: frame => (frame.cycle_fuel_mg ?? 0) / 50, type: 'analog'},
         ] : []),

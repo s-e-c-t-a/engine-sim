@@ -205,13 +205,15 @@ class Recording:
         if sample.air_sample is not None:
             raw, status = sample.air_sample, sample.status
             measured = decode_air_sample(raw)
+            pressure = measured.manifold_kpa
             self.frames[-1].update(
                 air_source=raw.source.name.lower(), map_adc=raw.load_adc,
                 map_v=round(adc_voltage(raw.load_adc), 4),
-                map_sensor=round(measured.manifold_kpa, 2),
+                map_sensor=None if pressure is None else round(pressure, 2),
                 iat_c=round(measured.temperature_k - 273.15, 2),
                 air_mg=round(status.air_charge_mg, 3),
                 cycle_fuel_mg=round(status.cycle_fuel_mg, 3),
                 target_lambda=status.target_lambda, sensor_fault=status.sensor_fault,
+                air_input_fault=measured.fault,
                 overrun_cut=status.overrun_cut)
         self.pending_burn = 0

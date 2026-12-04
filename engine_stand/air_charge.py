@@ -8,7 +8,7 @@ import math
 from typing import Protocol
 
 from .sensors import (AirSource, RawAirSample, MAP_CALIBRATION, TPS_CALIBRATION,
-                      LinearCalibration, adc_voltage, iat_kelvin)
+                      LinearCalibration, TabulatedCalibration, adc_voltage, iat_kelvin)
 
 
 @dataclass(frozen=True)
@@ -23,23 +23,34 @@ class LoadSample:
     throttle_valid: bool = True
 
 
-def decode_air_sample(raw: RawAirSample, *, t_us: int = 0,
-                      calibration: LinearCalibration = MAP_CALIBRATION) -> LoadSample:
+def decode_air_sample(
+    raw: RawAirSample, *, t_us: int = 0,
+    calibration: LinearCalibration | TabulatedCalibration = MAP_CALIBRATION,
+) -> LoadSample:
     load_v, iat_v, tps_v = map(adc_voltage, (raw.load_adc, raw.iat_adc, raw.tps_adc))
-    fault = ""
-    for name, voltage in (("load", load_v), ("iat", iat_v), ("tps", tps_v)):
-        if not 0.1 < voltage < 4.9:
-            fault = name + "_circuit"
-            break
+    load_low = load_v <= 0.1
+    load_high = load_v >= 4.95  # Keep the 4.9 V MAP endpoint inside the usable band.
+    tps_valid = 0.1 < tps_v < 4.9
     if raw.source != AirSource.MAP:
         fault = "unsupported_air_sensor"
+    elif load_low:
+        fault = "load_circuit_low"
+    elif load_high:
+        fault = "load_circuit_high"
+    elif not 0.1 < iat_v < 4.9:
+        fault = "iat_circuit"
+    elif not tps_valid:
+        fault = "tps_circuit"
+    else:
+        fault = ""
     temperature = iat_kelvin(iat_v) if 0 < iat_v < 5 else 298.15
-    pressure = calibration.value(load_v) if raw.source == AirSource.MAP else None
+    pressure = (calibration.value(load_v)
+                if raw.source == AirSource.MAP and not (load_low or load_high) else None)
     if not fault and (pressure is None or pressure <= 0 or not 150 < temperature < 500):
         fault = "air_sensor_range"
     return LoadSample(pressure, min(1.0, max(0.0, TPS_CALIBRATION.value(tps_v))),
                       temperature, raw.source, fault=fault, sample_us=t_us,
-                      throttle_valid=0.1 < tps_v < 4.9)
+                      throttle_valid=tps_valid)
 
 
 class AirChargeEstimator(Protocol):

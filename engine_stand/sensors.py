@@ -1,9 +1,9 @@
 """Physical air sensors -> analogue voltage -> ADC codes; no ECU plant access.
 
-Calibration is shared configuration, never a live pressure/temperature shortcut.
-The MAP curve below is a documented GM 1-bar bench calibration, not a claimed
-measurement of the particular Lacetti donor sensor. See README calibration notes.
+Calibration is shared configuration. The MAP curve uses the reference table
+from the Lacetti service manual. See README for the limits of that evidence.
 """
+from bisect import bisect_right
 from dataclasses import dataclass
 from enum import IntEnum
 import math
@@ -55,8 +55,42 @@ class LinearCalibration:
                                  / (self.high_v - self.low_v))
 
 
-# Performance Electronics AN100, GM 16137039: 19.8 kPa at .5 V, 95.3 at 4.5 V.
-MAP_CALIBRATION = LinearCalibration(19.8, 0.5, 95.3, 4.5)
+@dataclass(frozen=True)
+class TabulatedCalibration:
+    values: tuple[float, ...]
+    voltages: tuple[float, ...]
+
+    def __post_init__(self):
+        if (len(self.values) < 2 or len(self.values) != len(self.voltages)
+                or not 0 <= self.voltages[0] < self.voltages[-1] <= ADC_REFERENCE_V
+                or any(not math.isfinite(x) for x in (*self.values, *self.voltages))
+                or any(a >= b for series in (self.values, self.voltages)
+                       for a, b in zip(series, series[1:]))):
+            raise ValueError("calibration requires increasing finite values and voltages")
+
+    @staticmethod
+    def _interpolate(x: float, points: tuple[float, ...], results: tuple[float, ...]) -> float:
+        if x <= points[0]:
+            return results[0]
+        if x >= points[-1]:
+            return results[-1]
+        i = bisect_right(points, x) - 1
+        fraction = (x - points[i]) / (points[i + 1] - points[i])
+        return results[i] + fraction * (results[i + 1] - results[i])
+
+    def voltage(self, value: float) -> float:
+        return self._interpolate(value, self.values, self.voltages)
+
+    def value(self, voltage: float) -> float:
+        return self._interpolate(voltage, self.voltages, self.values)
+
+
+# Lacetti service manual 1F–627. The same 0.3 V entry at 0 and 10 kPa is
+# represented by low-end saturation. The inverse reports the 10 kPa limit.
+MAP_CALIBRATION = TabulatedCalibration(
+    (10, 20, 30, 40, 50, 60, 70, 80, 90, 100),
+    (0.3, 0.6, 1.1, 1.7, 2.2, 2.7, 3.3, 3.8, 4.4, 4.9),
+)
 TPS_CALIBRATION = LinearCalibration(0.0, 0.5, 1.0, 4.5)
 
 
@@ -88,7 +122,7 @@ class MapSensorModel:
     source = AirSource.MAP
 
     def __init__(self, *, map_tau_s: float = 0.001, iat_tau_s: float = 0.2,
-                 calibration: LinearCalibration = MAP_CALIBRATION):
+                 calibration: LinearCalibration | TabulatedCalibration = MAP_CALIBRATION):
         if any(not math.isfinite(x) or x < 0 for x in (map_tau_s, iat_tau_s)):
             raise ValueError("sensor time constants must be finite and nonnegative")
         self.map_tau_s, self.iat_tau_s = map_tau_s, iat_tau_s

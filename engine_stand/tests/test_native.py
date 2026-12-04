@@ -52,9 +52,9 @@ class NativeAcceptance(unittest.TestCase):
             with first.open() as stream:
                 rows = csv.DictReader(stream)
                 row = next(rows)
-                # KOEO pressure reaches the ECU through a real voltage/code conversion.
-                self.assertEqual(row["load_adc"], "3947")
-                self.assertAlmostEqual(float(row["map_sensor_kpa"]), 101.325, delta=.012)
+                # KOEO pressure reaches the high end of the Lacetti reference table.
+                self.assertEqual(row["load_adc"], "4013")
+                self.assertAlmostEqual(float(row["map_sensor_kpa"]), 100, delta=.012)
 
     def test_rev_demo_reaches_both_plateaus_and_returns_to_idle(self):
         assert _LIB is not None

@@ -8,7 +8,7 @@ from engine_stand.air_charge import (FuelModel, LoadSample, SpeedDensity, Steady
 from engine_stand.ecu import Controller
 from engine_stand.profile import PROFILE_ID, STEP_US
 from engine_stand.reflex import Decoder
-from engine_stand.sensors import (AirSource, LinearCalibration, MapSensorModel, RawAirSample,
+from engine_stand.sensors import (ADC_MAX, AirSource, LinearCalibration, MapSensorModel, RawAirSample,
                                   WidebandSensorModel, adc_voltage)
 from engine_stand.strategy import Status, calculate
 from engine_stand import wire
@@ -24,7 +24,10 @@ class AirSensorTests(unittest.TestCase):
                     AirSource.MAP, map_adc, 2048, throttle))[1]
 
             self.assertFalse(sample(0, 1700, 468).overrun_cut)
-            self.assertTrue(sample(10_000, 3500, 468).overrun_cut)
+            vacuum_adc = MapSensorModel().sample(0, 6.3, 298.15, 0).load_adc
+            coast = sample(10_000, 3500, 468, map_adc=vacuum_adc)
+            self.assertTrue(coast.overrun_cut)
+            self.assertFalse(coast.sensor_fault)
             self.assertEqual(ecu.command.injector_us, 0)
             self.assertGreater(ecu.command.dwell_us, 0)
             both = sample(20_000, 1800, 510, map_adc=0)
@@ -48,14 +51,14 @@ class AirSensorTests(unittest.TestCase):
         self.assertFalse(status.sensor_fault)
 
     def test_sensor_voltage_adc_and_ecu_conversion(self):
-        # Published GM curve: .5 V at 19.8 kPa, 4.5 V at 95.3 kPa.
         sensor = MapSensorModel(map_tau_s=0, iat_tau_s=0)
-        for pressure, voltage in ((19.8, .5), (95.3, 4.5), (101.325, 4.8192)):
+        for pressure, voltage, indicated in ((6.3, .3, 10), (15, .45, 15), (30, 1.1, 30),
+                                              (55, 2.45, 55), (101.325, 4.9, 100)):
             raw = sensor.sample(0, pressure, 298.15, .5)
             self.assertAlmostEqual(adc_voltage(raw.load_adc), voltage, delta=.001)
             measured = decode_air_sample(raw)
             self.assertFalse(measured.fault)
-            self.assertAlmostEqual(measured.manifold_kpa, pressure, delta=.012)
+            self.assertAlmostEqual(measured.manifold_kpa, indicated, delta=.021)
             self.assertAlmostEqual(measured.temperature_k, 298.15, delta=.02)
             self.assertAlmostEqual(measured.throttle, .5, delta=.0002)
 
@@ -67,15 +70,23 @@ class AirSensorTests(unittest.TestCase):
                                100 - 80 / math.e, delta=.012)
 
     def test_circuit_fault_cuts_requested_fuel_and_recovers(self):
-        ecu = Controller()
-        _, bad = ecu.step(0, True, sensors=RawAirSample(AirSource.MAP, 0, 2048, 410))
-        self.assertTrue(bad.sensor_fault)
-        self.assertEqual(bad.cycle_fuel_mg, 0)
-        self.assertEqual(ecu.command.injector_us, 0)
-        good = MapSensorModel().sample(10_000, 40, 298.15, .05)
-        _, recovered = ecu.step(10_000, True, sensors=good)
-        self.assertFalse(recovered.sensor_fault)
-        self.assertGreater(recovered.cycle_fuel_mg, 0)
+        for adc, reason in ((0, "load_circuit_low"), (ADC_MAX, "load_circuit_high")):
+            with self.subTest(adc=adc):
+                ecu = Controller()
+                healthy = MapSensorModel().sample(0, 6.3, 298.15, 0)
+                self.assertEqual(healthy.load_adc, 246)
+                _, normal = ecu.step(0, True, sensors=healthy)
+                self.assertFalse(normal.sensor_fault)
+                fault = RawAirSample(AirSource.MAP, adc, healthy.iat_adc, healthy.tps_adc)
+                _, bad = ecu.step(10_000, True, sensors=fault)
+                self.assertEqual(bad.load.fault, reason)
+                self.assertIsNone(bad.load.manifold_kpa)
+                self.assertTrue(bad.sensor_fault)
+                self.assertEqual(bad.cycle_fuel_mg, 0)
+                self.assertEqual(ecu.command.injector_us, 0)
+                _, recovered = ecu.step(20_000, True, sensors=healthy)
+                self.assertFalse(recovered.sensor_fault)
+                self.assertGreater(recovered.cycle_fuel_mg, 0)
 
     def test_maf_adc_is_never_silently_decoded_as_map(self):
         reading = decode_air_sample(RawAirSample(AirSource.MAF, 2048, 2048, 410))

@@ -79,7 +79,7 @@ class LiveRun:
             frame.update(air_source=raw.source.name.lower(), map_sensor=measured.manifold_kpa,
                          map_v=adc_voltage(raw.load_adc), iat_c=measured.temperature_k - 273.15,
                          air_mg=status.air_charge_mg, cycle_fuel_mg=status.cycle_fuel_mg,
-                         sensor_fault=status.sensor_fault)
+                         sensor_fault=status.sensor_fault, air_input_fault=measured.fault)
             if status.idle_bypass is not None:
                 frame.update(idle_bypass=status.idle_bypass, idle_target_rpm=status.idle_target_rpm,
                              overrun_cut=status.overrun_cut)
