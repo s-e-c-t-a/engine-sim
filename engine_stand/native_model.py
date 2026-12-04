@@ -4,7 +4,7 @@ import ctypes as c
 from pathlib import Path
 import sys
 
-from .profile import Outputs, STEP_US, cam_level, crank_level
+from .profile import ECU_CLOCK_HZ, Outputs, STEP_US, cam_level, crank_level, ecu_ticks_per_us
 from .sensors import WidebandSensorModel
 
 AUDIO_HZ = 44100
@@ -23,6 +23,10 @@ class Charge(c.Structure):
                 ("injected_fuel_mg", c.c_double)]
 
 
+class PinChange(c.Structure):
+    _fields_ = [("tick", c.c_uint32), ("coils", c.c_uint8), ("injectors", c.c_uint8)]
+
+
 class IntakeClosure(c.Structure):
     _fields_ = [(name, c.c_double) for name in (
         "phase_degrees", "plenum_kpa", "plenum_kelvin", "runner_kpa", "runner_kelvin",
@@ -31,7 +35,10 @@ class IntakeClosure(c.Structure):
 
 
 class NativeEngine:
-    def __init__(self, path: Path, initial_angle: float):
+    def __init__(self, path: Path, initial_angle: float, *, clock_hz: int = ECU_CLOCK_HZ):
+        self.clock_hz = clock_hz
+        self.ticks_per_us = ecu_ticks_per_us(clock_hz)
+        self.time_tick = 0
         lib = c.CDLL(str(path.resolve(strict=True)))
         handle = c.c_void_p
         lib.engine_stand_abi.argtypes = []
@@ -49,6 +56,16 @@ class NativeEngine:
         lib.engine_stand_read_state.restype = None
         lib.engine_stand_step.argtypes = [handle, c.c_uint8, c.c_uint8, c.c_int, c.c_int, c.c_double]
         lib.engine_stand_step.restype = c.c_int
+        self._timed_step = getattr(lib, "engine_stand_timed_step", None)
+        if self._timed_step is not None:
+            self._timed_step.argtypes = [
+                handle, c.POINTER(PinChange), c.c_uint32, c.c_uint32, c.c_int, c.c_int, c.c_double,
+            ]
+            self._timed_step.restype = c.c_int
+        self._signed_rpm = getattr(lib, "engine_stand_signed_rpm", None)
+        if self._signed_rpm is not None:
+            self._signed_rpm.argtypes = [handle]
+            self._signed_rpm.restype = c.c_double
         lib.engine_stand_read_audio.argtypes = [handle, c.POINTER(c.c_int16), c.c_int]
         lib.engine_stand_read_audio.restype = c.c_int
 
@@ -57,7 +74,6 @@ class NativeEngine:
         if self._set_idle_bypass is not None:
             self._set_idle_bypass.argtypes = [handle, c.c_double]
             self._set_idle_bypass.restype = c.c_int
-        self.time_us = 0
         self.state = State()
         self._pcm = (c.c_int16 * 8192)()
         self._spark_lambda = (c.c_double * 4)()
@@ -82,6 +98,10 @@ class NativeEngine:
         if self._read_combustion is not None:
             self._read_combustion.argtypes = [handle, c.POINTER(c.c_double)]
             self._read_combustion.restype = c.c_double
+        self._read_brake_torque = getattr(lib, "engine_stand_read_brake_torque", None)
+        if self._read_brake_torque is not None:
+            self._read_brake_torque.argtypes = [handle]
+            self._read_brake_torque.restype = c.c_double
         self._handle = lib.engine_stand_create(initial_angle)
         if not self._handle:
             raise RuntimeError("could not initialize the native engine")
@@ -103,8 +123,18 @@ class NativeEngine:
         return self.state.phase_degrees
 
     @property
+    def time_us(self) -> int:
+        return self.time_tick // self.ticks_per_us
+
+    @property
     def rpm(self) -> float:
         return self.state.rpm
+
+    @property
+    def signed_rpm(self) -> float:
+        if not self._handle or self._signed_rpm is None:
+            raise RuntimeError("rebuild engine-sim-stand for signed crank speed")
+        return self._signed_rpm(self._handle)
 
     @property
     def ckp(self) -> bool:
@@ -143,14 +173,28 @@ class NativeEngine:
                                           int(starter), int(ignition_on), load_nm)
         if mask == -2:
             raise RuntimeError(f"native physics left the CKP sampling envelope at t={self.time_us} us")
+        return self._finish_interval(mask, STEP_US * self.ticks_per_us)
+
+    def advance_timed(self, changes: list[tuple[int, Outputs]], starter: bool, load_nm: float,
+                      ignition_on: bool = True) -> int:
+        if not self._handle:
+            raise RuntimeError("native engine is closed")
+        if self._timed_step is None:
+            raise RuntimeError("rebuild engine-sim-stand for timestamped output events")
+        events = (PinChange * len(changes))(*(PinChange(t, p.coils, p.injectors) for t, p in changes))
+        mask = self._timed_step(self._handle, events, len(changes), self.clock_hz,
+                                int(starter), int(ignition_on), load_nm)
+        return self._finish_interval(mask, STEP_US * self.ticks_per_us)
+
+    def _finish_interval(self, mask: int, ticks: int) -> int:
         if not 0 <= mask <= 15:
-            raise RuntimeError(f"invalid native step at t={self.time_us} us")
-        self.time_us += STEP_US
+            raise RuntimeError(f"invalid native interval at ECU tick {self.time_tick}")
+        self.time_tick += ticks
         self.lib.engine_stand_read_state(self._handle, c.byref(self.state))
         if self._read_collector_lambda is not None:
             collector = self._read_collector_lambda(self._handle)
             self.collector_lambda = collector if collector >= 0 else None
-            self.wideband_lambda = self._wideband.advance(self.collector_lambda, STEP_US / 1e6)
+            self.wideband_lambda = self._wideband.advance(self.collector_lambda, ticks / self.clock_hz)
         return mask
 
     def set_intake_temperature(self, celsius: float) -> None:
@@ -180,6 +224,13 @@ class NativeEngine:
             return ("", "", "", "", "")
         net_nm = self._read_combustion(self._handle, self._spark_lambda)
         return (net_nm, *(value if value >= 0 else "" for value in self._spark_lambda))
+
+    def brake_torque_nm(self) -> float | None:
+        if not self._handle:
+            raise RuntimeError("native engine is closed")
+        if self._read_brake_torque is None:
+            return None
+        return self._read_brake_torque(self._handle)
 
     def charge_diagnostics(self) -> tuple[Charge, ...]:
         if self._read_charge is None:

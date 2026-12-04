@@ -6,7 +6,7 @@ from pathlib import Path
 import wave
 
 from .native_model import AUDIO_HZ, NativeEngine
-from .profile import NAME, Outputs
+from .profile import NAME, STEP_US, Outputs
 from .run import StepSignals
 from .strategy import Status
 from .air_charge import decode_air_sample
@@ -76,20 +76,35 @@ class Recording:
 
     def observe(self, sample: StepSignals):
         t = self.engine.time_us
-        if sample.ckp is not None and (not self.ckp_edges or sample.ckp != self.ckp_edges[-1][1]):
-            self.ckp_edges.append((t, sample.ckp))
+        if sample.edges is None:
+            self._signal(t, sample, sample.ckp, sample.cam,
+                         sample.pins.injectors, sample.pins.coils, sample.status.phase_d10 is not None)
+        else:
+            start = t - STEP_US
+            rate = self.engine.ticks_per_us
+            previous = self.last_signal_state
+            assert previous is not None
+            if not sample.edges or sample.edges[0].tick > start * rate:
+                # Driver inputs are held across the interval, even when no pin changes.
+                self._signal(start, sample, None, previous[7], previous[2], previous[3], previous[8])
+            for edge in sample.edges:
+                self._signal(edge.tick / rate, sample, edge.ckp, edge.cam,
+                             edge.injectors, edge.coils, edge.phase_synced)
         self.pending_burn |= sample.burn
         self.last = sample
-        state = (sample.starter, sample.throttle, sample.pins.injectors, sample.pins.coils,
-                 sample.ignition_on, sample.pump_on, sample.engine_mode, sample.cam,
-                 sample.status.phase_d10 is not None if sample.cam is not None else None)
-        if state != self.last_signal_state:
-            self.signal_events.append([t, *state])
-            self.last_signal_state = state
         if t % _FRAME_US == 0:
             self.append_frame(sample)
         if t % _AUDIO_BLOCK_US == 0:
             self._write_audio(self.engine.drain_pcm())
+
+    def _signal(self, t, sample, ckp, cam, injectors, coils, phase_synced):
+        if ckp is not None and (not self.ckp_edges or ckp != self.ckp_edges[-1][1]):
+            self.ckp_edges.append((t, ckp))
+        state = (sample.starter, sample.throttle, injectors, coils, sample.ignition_on,
+                 sample.pump_on, sample.engine_mode, cam, phase_synced if cam is not None else None)
+        if state != self.last_signal_state:
+            self.signal_events.append([t, *state])
+            self.last_signal_state = state
 
     def _write_audio(self, pcm: bytes) -> None:
         """Mix deterministic pump and starter sounds into the plant exhaust PCM."""

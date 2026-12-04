@@ -15,6 +15,7 @@ constexpr int cylinders = 4;
 constexpr std::array<double, cylinders> compressionTdc{0.0, 540.0, 180.0, 360.0};
 constexpr int minDwellUs = 500;
 constexpr int maxDwellUs = 5000;
+constexpr uint32_t usPerSecond = 1000000;
 constexpr double injectorKgPerSecond = 3.2 * units::g / units::sec;
 constexpr double stepSeconds = STAND_STEP_US * 1.0e-6;
 constexpr GasSystem::Mix freshAir{0, 0.79, 0.21};
@@ -40,7 +41,8 @@ struct EngineStand {
     Function lobe, valveFlow, turbulence, flameSpeed;
     Camshaft intakeCam, exhaustCam;
     StandardValvetrain valvetrain;
-    std::array<int, cylinders> dwellUs{};
+    std::array<int, cylinders> dwellTicks{};
+    uint32_t clockHz = 0;
     std::array<double, cylinders> sparkLambda{};
     std::array<EngineStandCharge, cylinders> sparkCharge{};
     std::array<double, cylinders> injectedSinceSparkMg{};
@@ -266,6 +268,11 @@ double engine_stand_read_combustion(EngineStand *stand, double lambda[4]) {
     return stand->crankNetNm;
 }
 
+double engine_stand_read_brake_torque(EngineStand *stand) {
+    const auto &brake = stand->simulation.m_dyno;
+    return brake.m_enabled ? brake.getTorque() / units::Nm : 0;
+}
+
 double engine_stand_read_collector_lambda(EngineStand *stand) {
     const auto mix = stand->engine.getExhaustSystem(0)->getSystem()->mix();
     const double oxygen = mix.p_o2 + mix.reactedOxygen;
@@ -286,11 +293,15 @@ void engine_stand_read_intake_closure(EngineStand *stand, EngineStandIntakeClosu
     std::copy(stand->intakeClosure.begin(), stand->intakeClosure.end(), closure);
 }
 
-int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
-                      int starter, int ignitionOn, double loadNm) {
-    if (stand == nullptr || (coils | injectors) > 15 || (starter != 0 && starter != 1) ||
-        (ignitionOn != 0 && ignitionOn != 1) || !std::isfinite(loadNm) || loadNm < 0) return -1;
+static int advanceFrame(EngineStand *stand, const EngineStandPins *events, uint32_t count,
+                        int starter, int ignitionOn, double loadNm, uint32_t clockHz, bool sampled) {
+    if (stand == nullptr || (starter != 0 && starter != 1) ||
+        (ignitionOn != 0 && ignitionOn != 1) || !std::isfinite(loadNm) || loadNm < 0 ||
+        (stand->clockHz != 0 && stand->clockHz != clockHz)) return -1;
 
+    stand->clockHz = clockHz;
+    const int ticksPerUs = static_cast<int>(clockHz / usPerSecond);
+    const uint32_t frameTicks = STAND_STEP_US * ticksPerUs;
     const double before = phase(stand->engine);
     auto *crank = stand->engine.getOutputCrankshaft();
     const double rpmBefore = stand->engine.getRpm();
@@ -298,51 +309,82 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
     stand->sparkCharge.fill({-1, -1, -1});
     const double fuelMolarMass = stand->engine.getFuel()->getMolecularMass();
     std::array<double, cylinders> oxygenBeforeStep{};
-    int lit = 0;
     for (int i = 0; i < cylinders; ++i) {
-        const int bit = 1 << i;
-        const auto &gas = stand->engine.getChamber(i)->m_system;
-        oxygenBeforeStep[i] = gas.n_o2();
-        bool spark = false;
-        int &age = stand->dwellUs[i];
-        if (!ignitionOn) {
-            age = 0; // Cutting ignition cancels dwell; do not spark on the falling edge.
-        }
-        else if (coils & bit) {
-            age = std::min(maxDwellUs + STAND_STEP_US, age + STAND_STEP_US);
-        }
-        else {
-            spark = age >= minDwellUs && age <= maxDwellUs;
-            age = 0;
-        }
-        if (spark) {
-            const auto &mix = gas.mix();
-            if (mix.p_fuel > 0) {
-                stand->sparkLambda[i] = mix.p_o2 / (mix.p_fuel * stand->engine.getFuel()->getMolecularAfr());
-            }
-            if (std::abs(std::remainder(before - compressionTdc[i], 720.0)) < 90.0) {
-                stand->sparkCharge[i] = {
-                    airEquivalentMg(gas.n_o2()),
-                    gas.n_fuel() * fuelMolarMass / milligram,
-                    stand->hasPreviousCompressionSpark[i] ? stand->injectedSinceSparkMg[i] : -1,
-                };
-                stand->injectedSinceSparkMg[i] = 0;
-                stand->hasPreviousCompressionSpark[i] = true;
-            }
-        }
-        const double dose = ignitionOn && (injectors & bit)
-            ? (injectorKgPerSecond * stepSeconds) / fuelMolarMass
-            : 0.0;
-        stand->injectedSinceSparkMg[i] += dose * fuelMolarMass / milligram;
-        if (stand->simulation.applyExternalCombustion(i, spark, dose)) lit |= bit;
+        oxygenBeforeStep[i] = stand->engine.getChamber(i)->m_system.n_o2();
     }
 
     auto &sim = stand->simulation;
+    int lit = 0;
+    const auto applyPins = [&](const EngineStandPins &pins, int ticks, double angle) {
+        const double dt = sampled ? stepSeconds : static_cast<double>(ticks) / clockHz;
+        for (int i = 0; i < cylinders; ++i) {
+            const int bit = 1 << i;
+            const auto &gas = stand->engine.getChamber(i)->m_system;
+            bool spark = false;
+            int &age = stand->dwellTicks[i];
+            if (!ignitionOn) {
+                age = 0; // Cutting ignition cancels dwell.
+            }
+            else if (pins.coils & bit) {
+                age = std::min(maxDwellUs * ticksPerUs + 1, age + ticks);
+            }
+            else {
+                spark = age >= minDwellUs * ticksPerUs && age <= maxDwellUs * ticksPerUs;
+                age = 0;
+            }
+            if (spark) {
+                const auto &mix = gas.mix();
+                if (mix.p_fuel > 0) {
+                    stand->sparkLambda[i] = mix.p_o2 / (mix.p_fuel * stand->engine.getFuel()->getMolecularAfr());
+                }
+                if (std::abs(std::remainder(angle - compressionTdc[i], 720.0)) < 90.0) {
+                    stand->sparkCharge[i] = {
+                        airEquivalentMg(gas.n_o2()),
+                        gas.n_fuel() * fuelMolarMass / milligram,
+                        stand->hasPreviousCompressionSpark[i] ? stand->injectedSinceSparkMg[i] : -1,
+                    };
+                    stand->injectedSinceSparkMg[i] = 0;
+                    stand->hasPreviousCompressionSpark[i] = true;
+                }
+            }
+            const double dose = ignitionOn && (pins.injectors & bit)
+                ? (injectorKgPerSecond * dt) / fuelMolarMass
+                : 0.0;
+            stand->injectedSinceSparkMg[i] += dose * fuelMolarMass / milligram;
+            if (sim.applyExternalCombustion(i, spark, dose)) lit |= bit;
+        }
+    };
+
+    if (sampled) {
+        applyPins(events[0], static_cast<int>(frameTicks), before);
+    }
+    else {
+        sim.setFluidAdvance([&] {
+            const double displacement = std::remainder(phase(stand->engine) - before, 720.0);
+            const uint32_t fluidSteps = sim.getFluidSimulationSteps();
+            uint32_t begin = 0;
+            uint32_t event = 0;
+            for (uint32_t substep = 1; substep <= fluidSteps; ++substep) {
+                const uint32_t limit = frameTicks * substep / fluidSteps;
+                while (begin < limit) {
+                    if (event + 1 < count && events[event + 1].tick == begin) ++event;
+                    const uint32_t end = event + 1 < count
+                        ? std::min(limit, events[event + 1].tick) : limit;
+                    const int length = static_cast<int>(end - begin);
+                    applyPins(events[event], length, before + displacement * begin / frameTicks);
+                    sim.advanceFluid(static_cast<double>(length) / clockHz);
+                    begin = end;
+                }
+            }
+        });
+    }
+
     sim.m_starterMotor.m_enabled = starter != 0;
     sim.m_dyno.m_enabled = loadNm > 0;
     sim.m_dyno.m_maxTorque = loadNm * units::Nm;
     sim.startFixedFrame(1);
     sim.simulateStep();
+    sim.setFluidAdvance({});
     stand->crankNetNm = crank->getMomentOfInertia() *
         units::rpm(stand->engine.getRpm() - rpmBefore) / stepSeconds;
     sim.endFrame();
@@ -372,10 +414,35 @@ int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
         stand->intakeWasOpen[i] = open;
     }
     if (!std::isfinite(after) || !std::isfinite(stand->engine.getRpm()) ||
-        std::abs(std::remainder(after - before, 720.0)) >= 3.0) {
+        (sampled && std::abs(std::remainder(after - before, 720.0)) >= 3.0)) {
         return -2; // The 100 us CKP sample must not skip a half-tooth.
     }
     return lit;
+}
+
+int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
+                      int starter, int ignitionOn, double loadNm) {
+    if ((coils | injectors) > 15) return -1;
+    const uint32_t clockHz = stand != nullptr && stand->clockHz != 0 ? stand->clockHz : usPerSecond;
+    const EngineStandPins state{0, coils, injectors};
+    return advanceFrame(stand, &state, 1, starter, ignitionOn, loadNm, clockHz, true);
+}
+
+int engine_stand_timed_step(EngineStand *stand, const EngineStandPins *events, uint32_t count,
+                            uint32_t clockHz, int starter, int ignitionOn, double loadNm) {
+    if (clockHz < usPerSecond || clockHz % usPerSecond != 0 ||
+        events == nullptr || count == 0 || events[0].tick != 0) return -1;
+    const uint32_t frameTicks = STAND_STEP_US * (clockHz / usPerSecond);
+    for (uint32_t i = 0; i < count; ++i) {
+        if ((events[i].coils | events[i].injectors) > 15 || events[i].tick >= frameTicks ||
+            (i > 0 && events[i].tick <= events[i - 1].tick)) return -1;
+    }
+    return advanceFrame(stand, events, count, starter, ignitionOn, loadNm, clockHz, false);
+}
+
+double engine_stand_signed_rpm(EngineStand *stand) {
+    const auto &engine = stand->engine;
+    return engine.isSpinningCw() ? engine.getRpm() : -engine.getRpm();
 }
 
 int engine_stand_read_audio(EngineStand *stand, int16_t *samples, int capacity) {

@@ -37,6 +37,8 @@ STAND_EXPORT int engine_stand_set_idle_bypass(EngineStand *stand, double opening
 STAND_EXPORT int engine_stand_set_intake_temperature(EngineStand *stand, double kelvin);
 // Lambda at spark request (negative if unavailable) and crank inertia times acceleration.
 STAND_EXPORT double engine_stand_read_combustion(EngineStand *stand, double lambda[4]);
+// Reaction torque applied by the dynamometer in the last step, in N·m.
+STAND_EXPORT double engine_stand_read_brake_torque(EngineStand *stand);
 // Lambda inferred from mixed collector gas. Negative means unavailable; +inf is fuel-free air.
 STAND_EXPORT double engine_stand_read_collector_lambda(EngineStand *stand);
 // Compression spark at the start of the last step. Negative values mean no sample.
@@ -66,6 +68,16 @@ STAND_EXPORT void engine_stand_read_intake_closure(EngineStand *stand,
 // Advance exactly one virtual step. Result: mask of lit cylinders, or <0 on error.
 STAND_EXPORT int engine_stand_step(EngineStand *stand, uint8_t coils, uint8_t injectors,
     int starter, int ignition_on, double load_nm);
+typedef struct EngineStandPins {
+    uint32_t tick;
+    uint8_t coils;
+    uint8_t injectors;
+} EngineStandPins;
+// Integrate one physics interval. Pin changes are sorted offsets on the ECU
+// clock. The first entry supplies the levels at offset zero.
+STAND_EXPORT int engine_stand_timed_step(EngineStand *stand, const EngineStandPins *events,
+    uint32_t count, uint32_t clock_hz, int starter, int ignition_on, double load_nm);
+STAND_EXPORT double engine_stand_signed_rpm(EngineStand *stand);
 // Drain the exhaust synthesizer synchronously, with no background audio clock.
 STAND_EXPORT int engine_stand_read_audio(EngineStand *stand, int16_t *samples, int capacity);
 

@@ -1,9 +1,9 @@
 """The ECU has no plant reference, initial angle, wall clock or actuator driver."""
 from dataclasses import replace
 
-from .profile import Outputs
+from .profile import ECU_CLOCK_HZ, Outputs, STEP_US, ecu_ticks_per_us
 from .cam_decoder import CamDecoder
-from .reflex import Reflex
+from .reflex import Decoder, Reflex
 from . import strategy
 from .air_charge import decode_air_sample
 from .sensors import RawAirSample
@@ -13,8 +13,14 @@ class Controller:
     def __init__(self, decoder=None, *, calculate=strategy.calculate,
                  sensor_decoder=decode_air_sample, enable_overrun_cut=True,
                  idle_target_rpm=strategy.DEFAULT_IDLE_RPM,
-                 transient_fuel: strategy.TransientFuel | None = None):
-        self.reflex = Reflex(decoder)
+                 transient_fuel: strategy.TransientFuel | None = None,
+                 clock_hz: int = ECU_CLOCK_HZ, timed: bool = False):
+        if timed and decoder is None:
+            decoder = Decoder(edge_slack_us=1 / ecu_ticks_per_us(clock_hz))
+        if timed and not isinstance(decoder, Decoder):
+            raise ValueError("the timed ECU requires the timestamped Python decoder")
+        self.reflex = Reflex(decoder, injector_sample_us=None if timed else STEP_US, clock_hz=clock_hz)
+        self.timed = timed
         self.cam = CamDecoder()
         self.calculate = calculate
         self.sensor_decoder = sensor_decoder
@@ -25,12 +31,13 @@ class Controller:
         self.command: strategy.Setpoints | None = None
         self.next_update = 0
 
-    def step(self, t_us: int, ckp: bool, cam: bool | None = None, *,
+    def step(self, t_us: float, ckp: bool, cam: bool | None = None, *,
              load: strategy.LoadSample | None = None, sensors: RawAirSample | None = None,
              run_strategy: bool = True, idle_enabled: bool | None = None
              ) -> tuple[Outputs, strategy.Status]:
         tooth = self.reflex.decoder.observe(t_us, ckp)
-        status = self.reflex.decoder.status(t_us)
+        status = (self.reflex.decoder.status(t_us, precise=True) if self.timed
+                  else self.reflex.decoder.status(t_us))
         if sensors is not None:
             if load is not None:
                 raise ValueError("provide sensor ADC codes or legacy load, not both")
@@ -53,7 +60,7 @@ class Controller:
             if idle_enabled is not None:
                 self.idle.update(status, enabled=idle_enabled, cut=self.overrun_cut)
             self.next_update = t_us + strategy.UPDATE_US
-        pins = self.reflex.drive(t_us, tooth, self.command, self.cam if cam is not None else None)
+        pins = self.reflex.drive(t_us, status, self.command)
         status = replace(status, injector_requested_us=self.reflex.injector_requested_us,
                          injector_scheduled_us=self.reflex.injector_scheduled_us,
                          injection_limited=self.reflex.injection_limited)

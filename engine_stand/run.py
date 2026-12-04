@@ -7,6 +7,8 @@ import time
 from typing import Protocol, TextIO
 
 from . import revs
+from .ecu import Controller
+from .event_loop import EventLoop, SignalEdge
 from .native_model import NativeEngine
 from .plant import Engine
 from .profile import NAME, Outputs, STEP_US
@@ -58,6 +60,7 @@ class StepSignals:
     cam: bool | None = None
     ckp: bool | None = None
     air_sample: RawAirSample | None = None
+    edges: tuple[SignalEdge, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -106,12 +109,17 @@ class Experiment:
                  *, engine: EngineModel | None = None,
                  set_throttle: Callable[[float], None] | None = None,
                  set_idle_bypass: Callable[[float], None] | None = None,
-                 observe: Callable[[StepSignals], None] | None = None):
+                 observe: Callable[[StepSignals], None] | None = None,
+                 timed_ecu: Controller | None = None):
         if scenario.rev_demo and set_throttle is None:
             raise ValueError("rev demo requires a plant with throttle control")
         if scenario.idle_control and (set_throttle is None or set_idle_bypass is None):
             raise ValueError("idle control requires throttle and idle bypass actuators")
         self.engine = engine if engine is not None else Engine(scenario.initial_angle)
+        if timed_ecu is not None and not isinstance(self.engine, NativeEngine):
+            raise ValueError("the timed ECU requires the native plant")
+        self.event_loop = (EventLoop(self.engine, timed_ecu, cam=scenario.cam)
+                           if isinstance(self.engine, NativeEngine) and timed_ecu is not None else None)
         if scenario.air_source not in (None, AirSource.MAP):
             raise ValueError("MAF needs a physical sensor driver and transient intake observer")
         if scenario.air_source is not None and not hasattr(self.engine, "state"):
@@ -192,17 +200,17 @@ class Experiment:
         raw_air = None
         if self.air_sensor is not None:
             raw_air = self.air_sensor.sample(t, manifold_kpa, manifold_kelvin, opening)
-            idle_input = {"idle_enabled": fuel} if s.idle_control else {}
-            cmd, self.status = self.exchange(t, ckp, cam, sensors=raw_air, **idle_input)
-        else:
-            cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
-        if self.status.phase_d10 is not None and self.first_phase_sync_us is None:
-            self.first_phase_sync_us = t
+        if self.event_loop is None:
+            if raw_air is not None:
+                idle_input = {"idle_enabled": fuel} if s.idle_control else {}
+                cmd, self.status = self.exchange(t, ckp, cam, sensors=raw_air, **idle_input)
+            else:
+                cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
         if opening != self.throttle:
             assert self.set_throttle is not None
             self.set_throttle(opening)
             self.throttle = opening
-        if s.idle_control and self.status.idle_bypass != self.idle_bypass:
+        if self.event_loop is None and s.idle_control and self.status.idle_bypass != self.idle_bypass:
             assert self.set_idle_bypass is not None and self.status.idle_bypass is not None
             self.set_idle_bypass(self.status.idle_bypass)
             self.idle_bypass = self.status.idle_bypass
@@ -247,8 +255,16 @@ class Experiment:
         self.rail_pressure_kpa += (pressure_target - self.rail_pressure_kpa) * min(
             1.0, STEP_US / 1_000_000 / tau_s)
         load = inputs.load_nm
-        pins = Outputs(cmd.coils if ignition_on else 0, cmd.injectors if fuel else 0)
-        burn = e.advance(pins, starter, load, ignition_on=ignition_on)
+        edges: tuple[SignalEdge, ...] | None = None
+        if self.event_loop is not None:
+            cmd, pins, self.status, burn, edges = self.event_loop.step(
+                raw_air, starter=starter, load_nm=load, ignition=ignition_on, fuel=fuel,
+                idle=s.idle_control)
+        else:
+            pins = Outputs(cmd.coils if ignition_on else 0, cmd.injectors if fuel else 0)
+            burn = e.advance(pins, starter, load, ignition_on=ignition_on)
+        if self.status.phase_d10 is not None and self.first_phase_sync_us is None:
+            self.first_phase_sync_us = t
         if self.status.synced and self.first_sync_us is None:
             self.first_sync_us = t
         if t == (s.starter_delay_ms + s.starter_ms) * 1000:
@@ -293,7 +309,7 @@ class Experiment:
             else:
                 mode = "IGNITION_ON"
             self.observe(StepSignals(pins, self.status, burn, starter, load, self.throttle,
-                                     ignition_on, pump, self.rail_pressure_kpa, mode, cam, ckp, raw_air))
+                                     ignition_on, pump, self.rail_pressure_kpa, mode, cam, ckp, raw_air, edges))
 
     def summary(self) -> dict:
         summary = dict(profile=NAME, t_us=self.engine.time_us, first_sync_us=self.first_sync_us,

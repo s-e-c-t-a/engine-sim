@@ -17,6 +17,7 @@
 #include "scs.h"
 
 #include <chrono>
+#include <functional>
 
 class PistonEngineSimulator : public Simulator {
     public:
@@ -34,6 +35,8 @@ class PistonEngineSimulator : public Simulator {
         // Apply at the current step boundary. Dose is moles of fuel into the runner.
         // Returns whether the spark started a flame.
         bool applyExternalCombustion(int cylinder, bool spark, double fuelMoles);
+        void setFluidAdvance(std::function<void()> advance) { m_fluidAdvance = advance; }
+        void advanceFluid(double dt);
         virtual void destroy() override;
 
         void setFluidSimulationSteps(int steps) { m_fluidSimulationSteps = steps; }
@@ -76,6 +79,7 @@ class PistonEngineSimulator : public Simulator {
 
         int m_fluidSimulationSteps;
         bool m_externalCombustion = false;
+        std::function<void()> m_fluidAdvance;
 };
 
 #endif /* ATG_ENGINE_SIM_PISTON_ENGINE_SIMULATOR_H */

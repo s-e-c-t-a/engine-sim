@@ -1,7 +1,9 @@
 """Phase recognition for the synthetic active-low cam sensor."""
-from .profile import CAM_LOW_END_DEG, CAM_LOW_START_DEG
+from .profile import CAM_LOW_END_DEG, CAM_LOW_START_DEG, PITCH
 
 _ANGLE_TOLERANCE_DEG = 9
+# The latest tolerated falling edge plus the longest tolerated low pulse.
+_PULSE_TIMEOUT_SLOT = (CAM_LOW_END_DEG + 2 * _ANGLE_TOLERANCE_DEG) // PITCH + 1
 
 
 class CamDecoder:
@@ -24,8 +26,8 @@ class CamDecoder:
             return
         if tooth == 0:
             self.revolutions += 1
-        # At tooth 27 (162°), even the latest valid pulse has ended.
-        if tooth == 27 and self.last_pulse is not None and self.revolutions - self.last_pulse == 2:
+        if (tooth == _PULSE_TIMEOUT_SLOT and self.last_pulse is not None
+                and self.revolutions - self.last_pulse == 2):
             self.phase_synced = False
             self.last_pulse = None
             self.low_start = None

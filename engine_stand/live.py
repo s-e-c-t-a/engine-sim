@@ -3,6 +3,7 @@ import argparse
 import base64
 from collections import deque
 from contextlib import ExitStack
+import csv
 from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import AddressValueError, IPv4Address
@@ -18,7 +19,7 @@ from typing import TextIO, cast
 from .__main__ import start_ecu
 from .ecu import Controller
 from .native_model import AUDIO_HZ, NativeEngine
-from .profile import NAME, Outputs, STEP_US
+from .profile import ECU_CLOCK_HZ, NAME, Outputs, STEP_US, US_PER_SECOND
 from .run import DriverInputs, Exchange, Experiment, Scenario, StepSignals
 from .strategy import DEFAULT_IDLE_RPM, MIN_IDLE_RPM, OVERRUN_EXIT_RPM, Status
 from .wire import LOOPBACK, Link
@@ -36,7 +37,8 @@ PEDAL_OPENING = 0.08  # Repeatable blip for the native test-i4 with the default 
 
 class LiveRun:
     def __init__(self, engine: NativeEngine, exchange: Exchange, scenario: Scenario,
-                 trace: TextIO | None, *, scripted: bool, speed: float):
+                 trace: TextIO | None, *, scripted: bool, speed: float,
+                 timed_ecu: Controller | None = None, event_trace: TextIO | None = None):
         self.engine, self.trace, self.scripted = engine, trace, scripted
         self._cv = Condition()
         self._inputs = DriverInputs(throttle=0.0 if scenario.idle_control else 0.018)
@@ -52,15 +54,24 @@ class LiveRun:
         self._burn = 0
         self._frame = self._make_frame()
         self._signals = deque([(0, int(engine.ckp))], maxlen=HISTORY_US // STEP_US + 2)
+        self._event_writer = csv.writer(event_trace, lineterminator="\n") if event_trace is not None else None
+        if self._event_writer is not None:
+            self._event_writer.writerow(("tick", "clock_hz", "ckp", "cam", "sync", "phase_sync",
+                                         "coils", "injectors"))
         self._audio: deque[tuple[int, str]] = deque(maxlen=4)
         self._audio_seq = 0
         self.experiment = Experiment(scenario, exchange, trace, engine=engine, observe=self._observe,
                                      set_throttle=engine.set_throttle if scenario.air_source else None,
-                                     set_idle_bypass=engine.set_idle_bypass if scenario.idle_control else None)
+                                     set_idle_bypass=engine.set_idle_bypass if scenario.idle_control else None,
+                                     timed_ecu=timed_ecu)
 
     def _observe(self, signals: StepSignals) -> None:
         self._last = signals
         self._burn |= signals.burn
+        if self._event_writer is not None:
+            self._event_writer.writerows(
+                (e.tick, self.engine.clock_hz, int(e.ckp), "" if e.cam is None else int(e.cam),
+                 int(e.synced), int(e.phase_synced), e.coils, e.injectors) for e in signals.edges or ())
 
     def _make_frame(self) -> dict:
         sample, engine, s = self._last, self.engine, self.engine.state
@@ -140,6 +151,7 @@ class LiveRun:
                 if elapsed > 0:
                     actual_speed = (self._time_us - origin_us) / 10_000 / elapsed
             return dict(profile=NAME, frame=self._frame, t_us=self._time_us,
+                        clock_hz=self.engine.clock_hz if self.experiment.event_loop else None,
                         waveform=tuple(self._signals), history_us=HISTORY_US,
                         running=self._running, busy=self._active or self._steps > 0,
                         done=self._done, error=self._error, scripted=self.scripted,
@@ -206,7 +218,12 @@ class LiveRun:
             levels = int(ckp) | int(sample.status.synced) << 1 | sample.pins.coils << 2 | sample.pins.injectors << 6
             with self._cv:
                 self._time_us = now
-                if levels != self._signals[-1][1]:
+                if self.experiment.event_loop is not None:
+                    for edge in sample.edges or ():
+                        timed_levels = int(edge.ckp) | int(edge.synced) << 1 | edge.coils << 2 | edge.injectors << 6
+                        if timed_levels != self._signals[-1][1]:
+                            self._signals.append((edge.tick / self.engine.ticks_per_us, timed_levels))
+                elif levels != self._signals[-1][1]:
                     self._signals.append((t, levels))
                 while len(self._signals) > 1 and self._signals[1][0] <= now - HISTORY_US:
                     self._signals.popleft()
@@ -325,7 +342,10 @@ def main(argv=None) -> int:
                         help="HTTP bind address (use 0.0.0.0 inside WSL for IPv4 access)")
     parser.add_argument("--ui-port", type=int, default=0, help="local HTTP port; 0 chooses a free one")
     parser.add_argument("--ecu-port", type=int, help="use this local UDP ECU instead of spawning one")
-    parser.add_argument("--local-ecu", action="store_true", help="run the Python ECU in the panel process")
+    parser.add_argument("--local-ecu", action="store_true", help="run the timed ECU in the panel process")
+    parser.add_argument("--ecu-clock-mhz", type=int, help="timed ECU clock frequency in MHz")
+    parser.add_argument("--event-trace", type=Path, help="write timestamped sensor and pin changes as CSV")
+    parser.add_argument("--cam", action="store_true", help="enable the cam sensor and phased injection")
     parser.add_argument("--scripted", action="store_true", help="use the same 5-second scenario as demo")
     parser.add_argument("--speed", type=float, default=100, help="initial virtual-time rate (1..100 percent)")
     parser.add_argument("--trace", type=Path, help="write the applied virtual-time trace (overwrites file)")
@@ -339,25 +359,36 @@ def main(argv=None) -> int:
         parser.error("speed must be between 1 and 100 percent")
     if args.local_ecu and args.ecu_port is not None:
         parser.error("--local-ecu and --ecu-port are mutually exclusive")
+    if not args.local_ecu and (args.ecu_clock_mhz is not None or args.event_trace is not None):
+        parser.error("--ecu-clock-mhz and --event-trace require --local-ecu")
+    clock_hz = (args.ecu_clock_mhz * US_PER_SECOND
+                if args.ecu_clock_mhz is not None else ECU_CLOCK_HZ)
     if args.idle_control and args.scripted:
         parser.error("--idle-control requires manual driver inputs in the live panel")
     if args.idle_rpm is not None and (not args.idle_control or args.ecu_port is not None
                                     or not MIN_IDLE_RPM <= args.idle_rpm < OVERRUN_EXIT_RPM):
         parser.error("--idle-rpm requires --idle-control, a local ECU, and a target from 600 to 1299")
-    scenario = Scenario(duration_ms=5000 if args.scripted else 3_600_000,
+    scenario = Scenario(duration_ms=5000 if args.scripted else 3_600_000, cam=args.cam,
                         air_source=AirSource.MAP if args.air_source or args.idle_control else None,
                         idle_control=args.idle_control)
     with ExitStack() as stack:
-        engine = stack.enter_context(NativeEngine(args.native, scenario.initial_angle))
+        engine = stack.enter_context(NativeEngine(args.native, scenario.initial_angle, clock_hz=clock_hz))
+        timed_ecu = None
         if args.local_ecu:
-            ecu = Controller(idle_target_rpm=args.idle_rpm or DEFAULT_IDLE_RPM)
+            timed_ecu = Controller(idle_target_rpm=args.idle_rpm or DEFAULT_IDLE_RPM,
+                                   timed=True, clock_hz=clock_hz)
+            ecu = timed_ecu
         else:
             port = args.ecu_port
             if port is None:
                 port = stack.enter_context(start_ecu(None, idle_target_rpm=args.idle_rpm))
-            ecu = stack.enter_context(Link(port, air_source=scenario.air_source, idle_control=scenario.idle_control))
+            ecu = stack.enter_context(Link(port, cam=scenario.cam, air_source=scenario.air_source,
+                                          idle_control=scenario.idle_control))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
-        run = LiveRun(engine, ecu.step, scenario, trace, scripted=args.scripted, speed=args.speed)
+        event_trace = (stack.enter_context(args.event_trace.open("w", encoding="utf-8", newline=""))
+                       if args.event_trace else None)
+        run = LiveRun(engine, ecu.step, scenario, trace, scripted=args.scripted, speed=args.speed,
+                      timed_ecu=timed_ecu, event_trace=event_trace)
         server = stack.enter_context(PanelServer(args.ui_port, run, host=args.ui_host))
         http = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
         http.start()

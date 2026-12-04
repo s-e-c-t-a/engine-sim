@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ..ecu import Controller
 from ..native_model import NativeEngine
+from ..profile import ECU_CLOCK_HZ, US_PER_SECOND
 from ..recording import Recording
 from ..run import DriverInputs, Experiment, Scenario
 from ..sensors import AirSource
@@ -21,7 +22,10 @@ def main():
                         help="extra load for two seconds starting at t=12 s with idle control")
     parser.add_argument("--trace", type=Path, required=True)
     parser.add_argument("--record", type=Path)
+    parser.add_argument("--ecu-clock-mhz", type=int, help="run timestamped events at this ECU clock")
     args = parser.parse_args()
+    timed = args.ecu_clock_mhz is not None
+    clock_hz = args.ecu_clock_mhz * US_PER_SECOND if timed else ECU_CLOCK_HZ
     idle_control = args.idle_rpm is not None
     if idle_control and not MIN_IDLE_RPM <= args.idle_rpm < OVERRUN_EXIT_RPM:
         parser.error("--idle-rpm must be between 600 and 1299")
@@ -35,11 +39,12 @@ def main():
     burns_in_band = 0
     peak_rpm = 0.0
     with ExitStack() as stack:
-        engine = stack.enter_context(NativeEngine(args.native, 0))
+        engine = stack.enter_context(NativeEngine(args.native, 0, clock_hz=clock_hz))
         trace = stack.enter_context(args.trace.open("w", newline="", encoding="utf-8"))
         recording = stack.enter_context(Recording(args.record, engine)) if args.record else None
         ecu = Controller(enable_overrun_cut=not args.disable_cut,
-                         idle_target_rpm=args.idle_rpm if idle_control else DEFAULT_IDLE_RPM)
+                         idle_target_rpm=args.idle_rpm if idle_control else DEFAULT_IDLE_RPM,
+                         timed=timed, clock_hz=clock_hz)
 
         def observe(signal):
             nonlocal burns_in_band
@@ -53,7 +58,8 @@ def main():
                                   cam=True, air_source=AirSource.MAP, idle_control=idle_control),
                          ecu.step, trace, engine=engine,
                          set_idle_bypass=engine.set_idle_bypass if idle_control else None,
-                         set_throttle=engine.set_throttle, observe=observe)
+                         set_throttle=engine.set_throttle, observe=observe,
+                         timed_ecu=ecu if timed else None)
         closed_throttle = 0.0 if idle_control else .018
         while run.remaining:
             t = engine.time_us

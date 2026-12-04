@@ -326,25 +326,29 @@ void PistonEngineSimulator::simulateStep_() {
         m_engine->getChamber(i)->resetLastTimestepIntakeFlow();
     }
 
-    const int exhaustSystemCount = m_engine->getExhaustSystemCount();
-    const int intakeCount = m_engine->getIntakeCount();
-    const double fluidTimestep = timestep / m_fluidSimulationSteps;
-    for (int i = 0; i < m_fluidSimulationSteps; ++i) {
-        for (int j = 0; j < exhaustSystemCount; ++j) {
-            m_engine->getExhaustSystem(j)->process(fluidTimestep);
-        }
-
-        for (int j = 0; j < intakeCount; ++j) {
-            m_engine->getIntake(j)->process(fluidTimestep, !m_externalCombustion);
-            m_engine->getIntake(j)->m_flowRate += m_engine->getIntake(j)->m_flow;
-        }
-
-        for (int j = 0; j < cylinderCount; ++j) {
-            m_engine->getChamber(j)->flow(fluidTimestep);
-        }
+    if (m_fluidAdvance) {
+        m_fluidAdvance();
+    }
+    else {
+        const double fluidTimestep = timestep / m_fluidSimulationSteps;
+        for (int i = 0; i < m_fluidSimulationSteps; ++i) advanceFluid(fluidTimestep);
     }
 
     if (!m_externalCombustion) im->resetIgnitionEvents();
+}
+
+void PistonEngineSimulator::advanceFluid(double dt) {
+    for (int i = 0; i < m_engine->getExhaustSystemCount(); ++i) {
+        m_engine->getExhaustSystem(i)->process(dt);
+    }
+    for (int i = 0; i < m_engine->getIntakeCount(); ++i) {
+        auto *intake = m_engine->getIntake(i);
+        intake->process(dt, !m_externalCombustion);
+        intake->m_flowRate += intake->m_flow;
+    }
+    for (int i = 0; i < m_engine->getCylinderCount(); ++i) {
+        m_engine->getChamber(i)->flow(dt);
+    }
 }
 
 double PistonEngineSimulator::getTotalExhaustFlow() const {

@@ -54,7 +54,8 @@ def decode_air_sample(
 
 
 class AirChargeEstimator(Protocol):
-    source: AirSource
+    @property
+    def source(self) -> AirSource: ...
 
     def estimate_mg(self, rpm: float, sample: LoadSample) -> float: ...
 

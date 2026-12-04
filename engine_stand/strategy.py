@@ -36,6 +36,17 @@ class Status:
     idle_bypass: float | None = None
     idle_target_rpm: int | None = None
     transient_fuel_mg: float = 0.0
+    precise_crank_deg: float | None = None
+
+    @property
+    def crank_deg(self) -> float:
+        return self.crank_d10 / 10 if self.precise_crank_deg is None else self.precise_crank_deg
+
+    @property
+    def cycle_position(self) -> tuple[float, int]:
+        if self.phase_d10 is None:
+            return self.crank_deg, 360
+        return self.crank_deg + (self.phase_d10 - self.crank_d10) / 10, 720
 
 
 @dataclass(frozen=True)
@@ -48,9 +59,9 @@ class Setpoints:
     cycle_fuel_mg: float = 0.0
     target_lambda: float = 0.0
     sensor_fault: bool = False
-    spark_reference_deg: int = 42  # tooth used to schedule dwell and spark, degrees BTDC
-    sequential_injection_deg: int = 270  # start of pulse, degrees before compression TDC
+    sequential_injection_deg: float = 270  # start of pulse, degrees before compression TDC
     transient_fuel_mg: float = 0.0
+    paired_injection_deg: float = 90  # start of pulse, degrees before either TDC
 
 
 def overrun_cut(status: Status, active: bool) -> bool:
@@ -190,13 +201,11 @@ def calculate(t_us: int, status: Status, *, estimator: AirChargeEstimator = BENC
         running_advance = 10 + 7 * blend
         speed = min(1.0, max(0.0, (status.rpm - 1300) / 1700))
         running_advance += high_load * (10 + 9 * speed)
-        # Start injection near the intake stroke. Schedule the coil from an
-        # earlier tooth so raising the advance does not truncate its dwell.
+        # Start injection near the intake stroke.
         return Setpoints(8.0 if status.rpm < 450 else running_advance,
                          2500 if status.rpm < 450 else 2000,
                          fuel.revolution_pulse_us(dose), t_us + VALID_US,
                          air, dose, fuel.target_lambda, fault,
-                         spark_reference_deg=90,
                          sequential_injection_deg=360)
     if status.rpm < 450:
         return Setpoints(8.0, 2500, 2600, t_us + VALID_US)

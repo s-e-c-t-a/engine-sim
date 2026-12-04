@@ -1,5 +1,6 @@
 """Exercise the same UDP ECU binary interface with the C++ plant."""
 from array import array
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -134,6 +135,63 @@ class NativeAcceptance(unittest.TestCase):
             self.assertEqual(engine.time_us, 1000)
             self.assertGreater(len(engine.drain_pcm()), 0)
             self.assertEqual(engine.drain_pcm(), b"")
+
+    def test_brake_reports_reaction_rather_than_the_command_limit(self):
+        assert _LIB is not None
+        with NativeEngine(Path(_LIB), 0) as engine:
+            engine.advance(Outputs(), False, 7)
+            self.assertAlmostEqual(engine.brake_torque_nm(), 0, places=6)
+            for _ in range(5000):
+                engine.advance(Outputs(), True, 0)
+            self.assertGreater(engine.rpm, 300)
+            engine.advance(Outputs(), True, 7)
+            self.assertAlmostEqual(engine.brake_torque_nm(), 7)
+            engine.advance(Outputs(), True, 0)
+            self.assertEqual(engine.brake_torque_nm(), 0)
+
+    def test_timed_engine_injector_edges_and_dose_at_both_clocks(self):
+        from engine_stand.strategy import calculate
+
+        assert _LIB is not None
+        pulse_check_us = 1_800_000
+
+        def commands(t, status):
+            cmd = calculate(t, status)
+            return cmd if t < pulse_check_us else replace(cmd, injector_us=1053)
+
+        for hz in (50_000_000, 100_000_000):
+            with self.subTest(clock_hz=hz), NativeEngine(Path(_LIB), 0, clock_hz=hz) as engine:
+                ecu = Controller(timed=True, clock_hz=hz, calculate=commands)
+                edges = []
+                run = Experiment(Scenario(duration_ms=2300, fuel_cut_ms=2300, cam=True),
+                                 ecu.step, engine=engine, timed_ecu=ecu,
+                                 observe=lambda signal: edges.extend(signal.edges or ()))
+                advance(run, run.remaining, 0)
+                self.assertGreater(run.unassisted_burns, 10)
+                self.assertEqual(engine.time_tick, 2300 * (hz // 1000))
+                frame_ticks = 100 * engine.ticks_per_us
+                self.assertTrue(any(edge.tick % frame_ticks and edge.ckp for edge in edges))
+                self.assertTrue(any(edge.tick % frame_ticks and edge.injectors for edge in edges))
+                self.assertTrue(any(edge.cam is False for edge in edges))
+                self.assertTrue(any(edge.tick % frame_ticks and edge.coils for edge in edges))
+                starts: list[int | None] = [None] * 4
+                widths = []
+                check_widths = []
+                for edge in edges:
+                    for i, on in enumerate(starts):
+                        if edge.injectors & (1 << i):
+                            if on is None:
+                                starts[i] = edge.tick
+                        elif on is not None:
+                            widths.append(edge.tick - on)
+                            if on >= pulse_check_us * engine.ticks_per_us:
+                                check_widths.append(edge.tick - on)
+                            starts[i] = None
+                expected = 1053 * engine.ticks_per_us
+                self.assertTrue(check_widths)
+                self.assertTrue(all(width in (expected, 2 * expected) for width in check_widths))
+                elapsed_ticks = sum(widths) + sum(engine.time_tick - on for on in starts if on is not None)
+                self.assertAlmostEqual(engine.state.fuel_mg, 3200 * elapsed_ticks / hz, places=7)
 
 
 if __name__ == "__main__":
