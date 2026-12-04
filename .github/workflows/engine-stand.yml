@@ -1,9 +1,9 @@
 name: Python engine and ECU stand
 on:
   push:
-    paths: ["engine_stand/**", "include/**", "src/**", "test/**", "dependencies/submodules/**", "CMakeLists.txt", ".github/workflows/engine-stand.yml"]
+    paths: ["engine_stand/**", "dependencies/submodules/**", "CMakeLists.txt", ".github/workflows/engine-stand.yml"]
   pull_request:
-    paths: ["engine_stand/**", "include/**", "src/**", "test/**", "dependencies/submodules/**", "CMakeLists.txt", ".github/workflows/engine-stand.yml"]
+    paths: ["engine_stand/**", "dependencies/submodules/**", "CMakeLists.txt", ".github/workflows/engine-stand.yml"]
   workflow_dispatch:
 
 jobs:
@@ -31,9 +31,9 @@ jobs:
           python-version: "3.10"
       - name: Fetch pinned solver and CSV test dependency
         run: git submodule update --init -- dependencies/submodules/simple-2d-constraint-solver dependencies/submodules/csv-io
-      - name: Build headless engine-sim
+      - name: Build native engine stand
         run: |
-          cmake -S . -B build/native -DENGINE_SIM_HEADLESS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native --target engine-sim-stand engine-sim-test --parallel 2
       - name: Test actuator, audio, native UDP loop and live panel
         env:

@@ -12,6 +12,8 @@ OVERRUN_ENTER_RPM = 2200
 OVERRUN_EXIT_RPM = 1300
 OVERRUN_CLOSED_TPS = 0.025
 OVERRUN_OPEN_TPS = 0.035
+DEFAULT_IDLE_RPM = 900
+MIN_IDLE_RPM = 600
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,8 @@ class Status:
     target_lambda: float = 0.0
     sensor_fault: bool = False
     overrun_cut: bool = False
+    idle_bypass: float | None = None
+    idle_target_rpm: int | None = None
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,48 @@ def overrun_cut(status: Status, active: bool) -> bool:
     if active:
         return status.rpm > OVERRUN_EXIT_RPM and load.throttle < OVERRUN_OPEN_TPS
     return status.rpm >= OVERRUN_ENTER_RPM and load.throttle <= OVERRUN_CLOSED_TPS
+
+
+class IdleControl:
+    """Test-i4 bypass calibration using speed from the crank decoder."""
+
+    BASE_OPENING = 0.26
+    CRANK_OPENING = 0.40
+    KP = 0.0007
+    KI = 0.00055
+    FILTER_TAU_S = 0.10
+
+    def __init__(self, target_rpm: int = DEFAULT_IDLE_RPM):
+        if type(target_rpm) is not int or not MIN_IDLE_RPM <= target_rpm < OVERRUN_EXIT_RPM:
+            raise ValueError("idle target must be an integer from 600 to 1299 rpm")
+        self.target_rpm = target_rpm
+        self.filtered_rpm: float | None = None
+        self.integral = 0.0
+        self.opening = 0.0
+
+    def update(self, status: Status, *, enabled: bool, cut: bool) -> None:
+        load = status.load
+        if (not enabled or cut or load is None or not load.throttle_valid
+                or load.throttle > OVERRUN_CLOSED_TPS):
+            self.filtered_rpm = None
+            self.integral = 0.0
+            self.opening = 0.0
+            return
+        if not status.synced or status.rpm < 450:
+            self.filtered_rpm = None
+            self.integral = 0.0
+            self.opening = self.CRANK_OPENING
+            return
+        dt_s = UPDATE_US / 1e6
+        if self.filtered_rpm is None:
+            self.filtered_rpm = status.rpm
+        self.filtered_rpm += dt_s / (self.FILTER_TAU_S + dt_s) * (status.rpm - self.filtered_rpm)
+        error = self.target_rpm - self.filtered_rpm
+        proportional = self.BASE_OPENING + self.KP * error
+        requested = proportional + self.integral
+        if (requested < 1 and error > 0) or (requested > 0 and error < 0):
+            self.integral += self.KI * error * dt_s
+        self.opening = min(1.0, max(0.0, proportional + self.integral))
 
 
 def calculate(t_us: int, status: Status, *, estimator: AirChargeEstimator = BENCH_AIR_CHARGE,

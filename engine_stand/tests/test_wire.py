@@ -61,6 +61,27 @@ class WireTests(unittest.TestCase):
                 self.assert_rejected(server, bad)
             count.assert_called_once_with(0, True)
 
+    def test_v5_idle_permission_and_retry(self):
+        server = wire.Session()
+
+        def request(kind, seq, body):
+            return wire.packet(kind, 7, seq, body, version=5)
+
+        def tick(seq, enabled):
+            return request(wire.TICK, seq, wire.IDLE_SAMPLE.pack(
+                (seq - 1) * STEP_US, 1, wire.NO_CAM, 1, 1200, 2048, 410, enabled))
+
+        server.reply(request(wire.OPEN, 0, wire.CONFIG.pack(PROFILE_ID, STEP_US)), self.peer)
+        with patch.object(server.controller, "step", wraps=server.controller.step) as step:
+            bad = server.reply(tick(1, 2), self.peer)
+            self.assertEqual(wire.header(bad, version=5), (wire.ERROR, 7, 1))
+            first = server.reply(tick(1, 1), self.peer)
+            self.assertEqual(server.reply(tick(1, 1), self.peer), first)
+            self.assertEqual(step.call_count, 1)
+            self.assertEqual(wire.IDLE_PLAN.unpack(first[-wire.IDLE_PLAN.size:]), (4000, 900, 0))
+            off = server.reply(tick(2, 0), self.peer)
+            self.assertEqual(wire.IDLE_PLAN.unpack(off[-wire.IDLE_PLAN.size:]), (0, 900, 0))
+
     def test_dropped_request_and_stale_reply_over_udp(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.bind((wire.LOOPBACK, 0))

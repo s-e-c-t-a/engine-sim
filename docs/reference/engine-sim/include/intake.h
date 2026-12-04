@@ -34,7 +34,6 @@ class Intake : public Part {
 
             // Velocity decay factor
             double VelocityDecay = 0.5;
-            double AirTemperature = units::celcius(25.0);
         };
 
     public:
@@ -44,14 +43,13 @@ class Intake : public Part {
         void initialize(Parameters &params);
         virtual void destroy();
 
-        void process(double dt, bool premixFuel = true);
+        void process(double dt);
 
         inline double getRunnerFlowRate() const { return m_runnerFlowRate; }
         inline double getThrottlePlatePosition() const { return m_idleThrottlePlatePosition * m_throttle; }
         inline double getRunnerLength() const { return m_runnerLength; }
         inline double getPlenumCrossSectionArea() const { return m_crossSectionArea; }
         inline double getVelocityDecay() const { return m_velocityDecay; }
-        void setAirTemperature(double kelvin) { m_airTemperature = kelvin; }
 
         GasSystem m_system;
         double m_throttle;
@@ -69,7 +67,6 @@ class Intake : public Part {
         double m_idleThrottlePlatePosition;
         double m_runnerLength;
         double m_velocityDecay;
-        double m_airTemperature = units::celcius(25.0);
 
         GasSystem m_atmosphere;
 };

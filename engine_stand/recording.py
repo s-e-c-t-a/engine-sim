@@ -197,6 +197,9 @@ class Recording:
         })
         if sample.throttle is not None:
             self.frames[-1]["throttle"] = round(sample.throttle, 5)
+        if sample.status.idle_bypass is not None:
+            self.frames[-1].update(idle_bypass=round(sample.status.idle_bypass, 5),
+                                   idle_target_rpm=sample.status.idle_target_rpm)
         if sample.air_sample is not None:
             raw, status = sample.air_sample, sample.status
             measured = decode_air_sample(raw)

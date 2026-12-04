@@ -1,4 +1,4 @@
-"""Compare free coast-down with and without ECU deceleration fuel cut."""
+"""Measure free coast-down, fuel cut and optional closed-loop idle recovery."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -9,15 +9,24 @@ from ..native_model import NativeEngine
 from ..recording import Recording
 from ..run import DriverInputs, Experiment, Scenario
 from ..sensors import AirSource
+from ..strategy import DEFAULT_IDLE_RPM, MIN_IDLE_RPM, OVERRUN_EXIT_RPM
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native", type=Path, required=True)
     parser.add_argument("--disable-cut", action="store_true")
+    parser.add_argument("--idle-rpm", type=int, help="enable idle bypass with this speed target")
+    parser.add_argument("--idle-load-nm", type=float, default=0.0,
+                        help="extra load for two seconds starting at t=12 s with idle control")
     parser.add_argument("--trace", type=Path, required=True)
     parser.add_argument("--record", type=Path)
     args = parser.parse_args()
+    idle_control = args.idle_rpm is not None
+    if idle_control and not MIN_IDLE_RPM <= args.idle_rpm < OVERRUN_EXIT_RPM:
+        parser.error("--idle-rpm must be between 600 and 1299")
+    if not 0 <= args.idle_load_nm <= 100 or (args.idle_load_nm and not idle_control):
+        parser.error("--idle-load-nm requires idle control and a load from 0 to 100 N m")
     args.trace.parent.mkdir(parents=True, exist_ok=True)
 
     release = None
@@ -29,7 +38,8 @@ def main():
         engine = stack.enter_context(NativeEngine(args.native, 0))
         trace = stack.enter_context(args.trace.open("w", newline="", encoding="utf-8"))
         recording = stack.enter_context(Recording(args.record, engine)) if args.record else None
-        ecu = Controller(enable_overrun_cut=not args.disable_cut)
+        ecu = Controller(enable_overrun_cut=not args.disable_cut,
+                         idle_target_rpm=args.idle_rpm if idle_control else DEFAULT_IDLE_RPM)
 
         def observe(signal):
             nonlocal burns_in_band
@@ -38,10 +48,13 @@ def main():
             if recording is not None:
                 recording.observe(signal)
 
-        run = Experiment(Scenario(duration_ms=8500, fuel_cut_ms=8500,
-                                  cam=True, air_source=AirSource.MAP),
+        duration_ms = 20000 if idle_control else 8500
+        run = Experiment(Scenario(duration_ms=duration_ms, fuel_cut_ms=duration_ms,
+                                  cam=True, air_source=AirSource.MAP, idle_control=idle_control),
                          ecu.step, trace, engine=engine,
+                         set_idle_bypass=engine.set_idle_bypass if idle_control else None,
                          set_throttle=engine.set_throttle, observe=observe)
+        closed_throttle = 0.0 if idle_control else .018
         while run.remaining:
             t = engine.time_us
             if release is None and t >= 3_100_000 and engine.rpm >= 4200:
@@ -50,8 +63,10 @@ def main():
                 fraction = min(1.0, max(0.0, (t - 3_000_000) / 100_000))
             else:
                 fraction = max(0.0, 1.0 - (t - release) / 120_000)
+            load = args.idle_load_nm if 12_000_000 <= t < 14_000_000 else 0.0
             run.step(DriverInputs(ignition_on=True, starter=t < 1_500_000,
-                                  throttle=.018 + .982 * fraction, load_nm=0.0))
+                                  throttle=closed_throttle + (1 - closed_throttle) * fraction,
+                                  load_nm=load))
             peak_rpm = max(peak_rpm, engine.rpm)
             if release is None:
                 continue

@@ -4,11 +4,14 @@ const $ = id => document.getElementById(id);
 const token = document.querySelector('meta[name="stand-token"]').content;
 const motor = $('engine').getContext('2d');
 const scope = $('waves').getContext('2d');
+const pedal = $('pedal');
 const manual = ['ignition_on', 'starter', 'fuel', 'load_nm', 'throttle'];
 const lamps = ['#78e2d8', '#a3e984', '#aaa9ff', '#6bcfff'];
 let snapshot = null;
 let posting = false;
 let connected = false;
+let pedalHeld = false;
+let pendingPedal = null;
 let motorTime = -1, scopeTime = -1;
 let audioContext = null;
 let sound = false;
@@ -153,6 +156,24 @@ function controls() {
     $('step').disabled = $('step10').disabled = locked || s.running || s.busy;
     $('speed').disabled = locked;
     for (const key of manual) $(key).disabled = locked || s.scripted;
+    pedal.disabled = !connected || !s?.pedal_available || s.scripted || !s.running ||
+        !s.inputs.ignition_on || s.done || !!s.error;
+    if (pedal.disabled && pedalHeld) setPedal(false);
+}
+
+function setPedal(held) {
+    if (held === pedalHeld || (held && pedal.disabled)) return;
+    pedalHeld = held;
+    pedal.setAttribute('aria-pressed', String(held));
+    pendingPedal = held;
+    sendPedal();
+}
+
+function sendPedal() {
+    if (pendingPedal === null || posting || !connected) return;
+    const pressed = pendingPedal;
+    pendingPedal = null;
+    command({pedal_pressed: pressed});
 }
 
 async function command(changes) {
@@ -164,6 +185,7 @@ async function command(changes) {
         const response = await fetch('/api/control', {
             method: 'POST', headers: {'Content-Type': 'application/json', 'X-Stand-Token': token},
             body: JSON.stringify(changes),
+            keepalive: changes.pedal_pressed === false,
         });
         if (!response.ok) throw new Error((await response.json()).error);
         if (changes.running === false || (changes.speed != null && changes.speed !== 100)) muteScheduled();
@@ -172,6 +194,7 @@ async function command(changes) {
     } finally {
         posting = false;
         controls();
+        sendPedal();
     }
 }
 
@@ -182,13 +205,21 @@ function update(s) {
     $('rpm').value = Math.round(f.rpm);
     $('ecuRpm').value = f.sync ? f.ecu_rpm : '—';
     $('map').value = f.map_kpa.toFixed(1);
+    document.querySelectorAll('[data-pedal]').forEach(element => { element.hidden = !s.pedal_available; });
     document.querySelectorAll('[data-air]').forEach(element => { element.hidden = f.air_source == null; });
     if (f.air_source != null) {
+        $('throttleApplied').value = (100 * f.throttle).toFixed(1);
         $('mapMeasured').value = f.map_sensor.toFixed(2);
         $('mapVoltage').value = f.map_v.toFixed(3);
         $('iat').value = f.iat_c.toFixed(1);
         $('airMass').value = f.air_mg.toFixed(2);
         $('cycleFuel').value = f.cycle_fuel_mg.toFixed(2);
+    }
+    document.querySelectorAll('[data-idle]').forEach(element => { element.hidden = f.idle_bypass == null; });
+    if (f.idle_bypass != null) {
+        $('idleBypass').value = (100 * f.idle_bypass).toFixed(1);
+        $('idleTarget').value = f.idle_target_rpm;
+        $('overrunCut').value = f.overrun_cut ? 'Активна' : 'Нет';
     }
     $('rail').value = f.rail_kpa.toFixed(1);
     $('dose').value = f.fuel_mg.toFixed(1);
@@ -232,6 +263,7 @@ async function poll() {
         snapshot = await response.json();
         connected = true;
         update(snapshot);
+        sendPedal();
     } catch (err) {
         connected = false;
         motorTime = scopeTime = -1;
@@ -249,6 +281,27 @@ $('step').onclick = () => command({steps: 1});
 $('step10').onclick = () => command({steps: 100});
 $('speed').onchange = e => command({speed: e.target.valueAsNumber});
 $('zoom').onchange = () => { if (snapshot) drawWaves(snapshot); };
+pedal.onpointerdown = e => {
+    if (e.button !== 0 || !e.isPrimary || pedal.disabled) return;
+    pedal.setPointerCapture(e.pointerId);
+    setPedal(true);
+};
+pedal.onpointerup = pedal.onpointercancel = pedal.onlostpointercapture = e => {
+    if (e.isPrimary) setPedal(false);
+};
+pedal.onkeydown = e => {
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) setPedal(true);
+};
+pedal.onkeyup = e => {
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    e.preventDefault();
+    setPedal(false);
+};
+pedal.onblur = () => setPedal(false);
+window.addEventListener('blur', () => setPedal(false));
+window.addEventListener('pagehide', () => setPedal(false));
 for (const key of manual) {
     $(key).onchange = e => command({[key]: e.target.type === 'checkbox' ? e.target.checked :
                                   e.target.valueAsNumber / (key === 'throttle' ? 100 : 1)});

@@ -5,6 +5,7 @@ from collections import deque
 from contextlib import ExitStack
 from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import AddressValueError, IPv4Address
 import json
 from pathlib import Path
 import secrets
@@ -15,10 +16,11 @@ import time
 from typing import TextIO, cast
 
 from .__main__ import start_ecu
+from .ecu import Controller
 from .native_model import AUDIO_HZ, NativeEngine
 from .profile import NAME, Outputs, STEP_US
 from .run import DriverInputs, Exchange, Experiment, Scenario, StepSignals
-from .strategy import Status
+from .strategy import DEFAULT_IDLE_RPM, MIN_IDLE_RPM, OVERRUN_EXIT_RPM, Status
 from .wire import LOOPBACK, Link
 from .air_charge import decode_air_sample
 from .sensors import AirSource, adc_voltage
@@ -29,6 +31,7 @@ AUDIO_CHUNK_US = 40_000
 MAX_STEP_REQUEST = 20_000
 ASSETS = Path(__file__).parent
 MANUAL_FIELDS = {"ignition_on", "starter", "fuel", "load_nm", "throttle"}
+PEDAL_OPENING = 0.08  # Repeatable blip for the native test-i4 with the default load.
 
 
 class LiveRun:
@@ -36,7 +39,8 @@ class LiveRun:
                  trace: TextIO | None, *, scripted: bool, speed: float):
         self.engine, self.trace, self.scripted = engine, trace, scripted
         self._cv = Condition()
-        self._inputs = DriverInputs()
+        self._inputs = DriverInputs(throttle=0.0 if scenario.idle_control else 0.018)
+        self._pedal_pressed = False
         self._speed = speed
         self._running = self._active = self._done = False
         self._steps = 0
@@ -51,7 +55,8 @@ class LiveRun:
         self._audio: deque[tuple[int, str]] = deque(maxlen=4)
         self._audio_seq = 0
         self.experiment = Experiment(scenario, exchange, trace, engine=engine, observe=self._observe,
-                                     set_throttle=engine.set_throttle if scenario.air_source else None)
+                                     set_throttle=engine.set_throttle if scenario.air_source else None,
+                                     set_idle_bypass=engine.set_idle_bypass if scenario.idle_control else None)
 
     def _observe(self, signals: StepSignals) -> None:
         self._last = signals
@@ -66,7 +71,8 @@ class LiveRun:
                     coils=sample.pins.coils, injectors=sample.pins.injectors, burn=self._burn,
                     sync=sample.status.synced, ecu_rpm=sample.status.rpm, starter=sample.starter,
                     ignition_on=sample.ignition_on, pump=sample.pump_on,
-                    rail_kpa=round(sample.rail_pressure_kpa, 1), load_nm=sample.load_nm)
+                    rail_kpa=round(sample.rail_pressure_kpa, 1), load_nm=sample.load_nm,
+                    throttle=sample.throttle)
         if sample.air_sample is not None:
             raw, status = sample.air_sample, sample.status
             measured = decode_air_sample(raw)
@@ -74,6 +80,9 @@ class LiveRun:
                          map_v=adc_voltage(raw.load_adc), iat_c=measured.temperature_k - 273.15,
                          air_mg=status.air_charge_mg, cycle_fuel_mg=status.cycle_fuel_mg,
                          sensor_fault=status.sensor_fault)
+            if status.idle_bypass is not None:
+                frame.update(idle_bypass=status.idle_bypass, idle_target_rpm=status.idle_target_rpm,
+                             overrun_cut=status.overrun_cut)
         return frame
 
     def _new_pace(self) -> None:
@@ -83,14 +92,15 @@ class LiveRun:
         self._audio.clear()
 
     def command(self, data: object) -> None:
-        if not isinstance(data, dict) or not data or data.keys() - (MANUAL_FIELDS | {"running", "steps", "speed"}):
+        if not isinstance(data, dict) or not data or data.keys() - (
+                MANUAL_FIELDS | {"running", "steps", "speed", "pedal_pressed"}):
             raise ValueError("Неизвестная или пустая команда")
         manual = data.keys() & MANUAL_FIELDS
-        if manual and self.scripted:
+        if (manual or "pedal_pressed" in data) and self.scripted:
             raise ValueError("В автосценарии воздействия заданы заранее")
-        if "throttle" in data and self.experiment.air_sensor is None:
+        if {"throttle", "pedal_pressed"} & data.keys() and self.experiment.air_sensor is None:
             raise ValueError("Для управления дросселем включите --air-source map")
-        for key in ("ignition_on", "starter", "fuel", "running"):
+        for key in ("ignition_on", "starter", "fuel", "running", "pedal_pressed"):
             if key in data and type(data[key]) is not bool:
                 raise ValueError(f"{key}: ожидается true или false")
         for key, lo, hi in (("load_nm", 0, 100), ("speed", 1, 100), ("throttle", 0, 1)):
@@ -116,6 +126,8 @@ class LiveRun:
             if steps:
                 self._steps = steps
             self._inputs = replace(self._inputs, **{key: data[key] for key in manual})
+            self._pedal_pressed = (running and self._inputs.ignition_on
+                                   and data.get("pedal_pressed", self._pedal_pressed))
             self._cv.notify_all()
 
     def snapshot(self, audio_after: int | None) -> dict:
@@ -132,7 +144,8 @@ class LiveRun:
                         running=self._running, busy=self._active or self._steps > 0,
                         done=self._done, error=self._error, scripted=self.scripted,
                         speed=self._speed, actual_speed=round(actual_speed, 1),
-                        inputs=asdict(self._inputs), audio_epoch=self._epoch, audio_hz=AUDIO_HZ,
+                        inputs=asdict(self._inputs), pedal_available=self.experiment.air_sensor is not None,
+                        audio_epoch=self._epoch, audio_hz=AUDIO_HZ,
                         audio_ready=audible, audio=tuple(block for block in self._audio
                                                          if block[0] > audio_after)
                         if audible and audio_after is not None else ())
@@ -160,6 +173,8 @@ class LiveRun:
                 else:
                     self._steps -= 1
                 inputs = None if self.scripted else self._inputs
+                if self._pedal_pressed:
+                    inputs = replace(self._inputs, throttle=max(PEDAL_OPENING, self._inputs.throttle))
                 epoch = self._epoch
                 self._active = True
 
@@ -210,13 +225,27 @@ class LiveRun:
 
 
 class PanelServer(ThreadingHTTPServer):
-    def __init__(self, port: int, run: LiveRun):
+    def __init__(self, port: int, run: LiveRun, *, host: str = LOOPBACK):
         self.run = run
         self.token = secrets.token_urlsafe(24)
         self.page = (ASSETS / "live.html").read_text(encoding="utf-8").replace("__CONTROL_TOKEN__", self.token).encode()
         self.script = (ASSETS / "live.js").read_bytes()
-        super().__init__((LOOPBACK, port), PanelHandler)
-        self.allowed_hosts = {f"{host}:{self.server_port}" for host in (LOOPBACK, "localhost")}
+        super().__init__((host, port), PanelHandler)
+        self.allow_ipv4_host = host == "0.0.0.0"
+
+    def accepts_host(self, header: str) -> bool:
+        host, _, port = header.rpartition(":")
+        if port != str(self.server_port):
+            return False
+        if host in (LOOPBACK, "localhost"):
+            return True
+        if self.allow_ipv4_host:
+            try:
+                IPv4Address(host)
+            except AddressValueError:
+                return False
+            return True
+        return False
 
 
 class PanelHandler(BaseHTTPRequestHandler):
@@ -250,8 +279,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                     "application/json; charset=utf-8")
 
     def do_GET(self) -> None:
-        if self.headers.get("Host") not in self.panel.allowed_hosts:
-            self._json(403, {"error": "Только локальная панель"})
+        if not self.panel.accepts_host(self.headers.get("Host", "")):
+            self._json(403, {"error": "Недопустимый адрес панели"})
             return
         path, _, query = self.path.partition("?")
         if path == "/":
@@ -271,7 +300,8 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Не найдено"})
 
     def do_POST(self) -> None:
-        if self.headers.get("Host") not in self.panel.allowed_hosts or self.headers.get("X-Stand-Token") != self.panel.token:
+        if (not self.panel.accepts_host(self.headers.get("Host", "")) or
+                self.headers.get("X-Stand-Token") != self.panel.token):
             self._json(403, {"error": "Команды доступны только со страницы стенда"})
             return
         if self.path != "/api/control":
@@ -289,31 +319,51 @@ class PanelHandler(BaseHTTPRequestHandler):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Browser panel for the native engine stand (loopback only)")
+    parser = argparse.ArgumentParser(description="Browser panel for the native engine stand")
     parser.add_argument("--native", type=Path, required=True, metavar="LIB")
+    parser.add_argument("--ui-host", choices=(LOOPBACK, "0.0.0.0"), default=LOOPBACK,
+                        help="HTTP bind address (use 0.0.0.0 inside WSL for IPv4 access)")
     parser.add_argument("--ui-port", type=int, default=0, help="local HTTP port; 0 chooses a free one")
     parser.add_argument("--ecu-port", type=int, help="use this local UDP ECU instead of spawning one")
+    parser.add_argument("--local-ecu", action="store_true", help="run the Python ECU in the panel process")
     parser.add_argument("--scripted", action="store_true", help="use the same 5-second scenario as demo")
     parser.add_argument("--speed", type=float, default=100, help="initial virtual-time rate (1..100 percent)")
     parser.add_argument("--trace", type=Path, help="write the applied virtual-time trace (overwrites file)")
     parser.add_argument("--air-source", choices=("map",), help="enable physical MAP/IAT/TPS sensor inputs")
+    parser.add_argument("--idle-control", action="store_true", help="enable the ECU-controlled idle bypass")
+    parser.add_argument("--idle-rpm", type=int, help="idle target for the local ECU (default: 900 rpm)")
     args = parser.parse_args(argv)
     if not 0 <= args.ui_port <= 65535 or (args.ecu_port is not None and not 1 <= args.ecu_port <= 65535):
         parser.error("invalid port")
     if not 1 <= args.speed <= 100:
         parser.error("speed must be between 1 and 100 percent")
+    if args.local_ecu and args.ecu_port is not None:
+        parser.error("--local-ecu and --ecu-port are mutually exclusive")
+    if args.idle_control and args.scripted:
+        parser.error("--idle-control requires manual driver inputs in the live panel")
+    if args.idle_rpm is not None and (not args.idle_control or args.ecu_port is not None
+                                    or not MIN_IDLE_RPM <= args.idle_rpm < OVERRUN_EXIT_RPM):
+        parser.error("--idle-rpm requires --idle-control, a local ECU, and a target from 600 to 1299")
     scenario = Scenario(duration_ms=5000 if args.scripted else 3_600_000,
-                        air_source=AirSource.MAP if args.air_source else None)
+                        air_source=AirSource.MAP if args.air_source or args.idle_control else None,
+                        idle_control=args.idle_control)
     with ExitStack() as stack:
         engine = stack.enter_context(NativeEngine(args.native, scenario.initial_angle))
-        port = args.ecu_port if args.ecu_port is not None else stack.enter_context(start_ecu(None))
-        ecu = stack.enter_context(Link(port, air_source=scenario.air_source))
+        if args.local_ecu:
+            ecu = Controller(idle_target_rpm=args.idle_rpm or DEFAULT_IDLE_RPM)
+        else:
+            port = args.ecu_port
+            if port is None:
+                port = stack.enter_context(start_ecu(None, idle_target_rpm=args.idle_rpm))
+            ecu = stack.enter_context(Link(port, air_source=scenario.air_source, idle_control=scenario.idle_control))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
         run = LiveRun(engine, ecu.step, scenario, trace, scripted=args.scripted, speed=args.speed)
-        server = stack.enter_context(PanelServer(args.ui_port, run))
+        server = stack.enter_context(PanelServer(args.ui_port, run, host=args.ui_host))
         http = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
         http.start()
         print(f"http://{LOOPBACK}:{server.server_port}/", flush=True)
+        if server.allow_ipv4_host:
+            print(f"HTTP listening on {args.ui_host}:{server.server_port}", file=sys.stderr)
         try:
             run.run_forever()
         except KeyboardInterrupt:

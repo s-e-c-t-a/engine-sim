@@ -6,7 +6,7 @@ import time
 
 from .ecu import Controller
 from .profile import Outputs, PROFILE_ID, STEP_US
-from .strategy import LoadSample, Status
+from .strategy import LoadSample, MIN_IDLE_RPM, OVERRUN_EXIT_RPM, Status
 from .sensors import AirSource, RawAirSample
 from .air_charge import decode_air_sample
 
@@ -19,10 +19,13 @@ PINS = struct.Struct("!BBBHH")    # coils, injectors, lock, estimated RPM, angle
 CAM_SAMPLE = struct.Struct("!QBB")
 LOAD_SAMPLE = struct.Struct("!QBBHH")  # virtual us, CKP, CAM (2 absent), MAP x100, TPS x10000
 SENSOR_SAMPLE = struct.Struct("!QBBBHHH")  # virtual us, CKP, CAM, source, load/IAT/TPS ADC
+IDLE_SAMPLE = struct.Struct("!QBBBHHHB")  # SENSOR_SAMPLE and permission to run idle control
 NO_CAM = 2
 CAM_PHASE = struct.Struct("!H")
 INJECTION_PLAN = struct.Struct("!IIB")  # requested/scheduled us, limited
 FUEL_PLAN = struct.Struct("!IIHB")  # air/fuel micrograms per cycle, lambda x10000, sensor fault
+IDLE_PLAN = struct.Struct("!HHB")  # bypass opening x10000, idle target rpm, overrun cut
+SAMPLES = (SAMPLE, CAM_SAMPLE, LOAD_SAMPLE, SENSOR_SAMPLE, IDLE_SAMPLE)
 NO_PHASE = 0xFFFF
 OPEN, TICK, ACK, ERROR = 1, 2, 0x80, 0xFF
 
@@ -55,7 +58,7 @@ class Session:
 
     def reply(self, raw: bytes, peer: tuple[str, int]) -> bytes | None:
         version = raw[4] if len(raw) >= HEADER.size else 0
-        if version not in (1, 2, 3, 4) or self.version not in (None, version):
+        if not 1 <= version <= len(SAMPLES) or self.version not in (None, version):
             return None
         decoded = header(raw, version=version)
         if decoded is None:
@@ -73,7 +76,7 @@ class Session:
                 return packet(ERROR, sid, seq, b"expected OPEN with test profile and step", version=version)
             answer = body
         else:
-            sample = (SAMPLE, CAM_SAMPLE, LOAD_SAMPLE, SENSOR_SAMPLE)[version - 1]
+            sample = SAMPLES[version - 1]
             if kind != TICK or len(body) != sample.size:
                 return packet(ERROR, sid, seq, b"expected TICK", version=version)
             t_us, *levels = sample.unpack(body)
@@ -85,10 +88,14 @@ class Session:
                 levels = [ckp]
                 sensors["cam"] = None if cam == NO_CAM else bool(cam)
                 sensors["load"] = LoadSample(map100 / 100, tps10000 / 10000)
-            elif version == 4:
-                ckp, cam, source, load_adc, iat_adc, tps_adc = levels
+            elif version >= 4:
+                ckp, cam, source, load_adc, iat_adc, tps_adc, *idle = levels
                 if cam > NO_CAM:
                     return packet(ERROR, sid, seq, b"invalid cam sample", version=version)
+                if idle:
+                    if idle[0] not in (0, 1) or source != AirSource.MAP:
+                        return packet(ERROR, sid, seq, b"invalid idle sample", version=version)
+                    sensors["idle_enabled"] = bool(idle[0])
                 try:
                     sensors["sensors"] = RawAirSample(AirSource(source), load_adc, iat_adc, tps_adc)
                 except ValueError:
@@ -106,10 +113,13 @@ class Session:
                 answer += INJECTION_PLAN.pack(status.injector_requested_us,
                                               status.injector_scheduled_us,
                                               status.injection_limited)
-            if version == 4:
+            if version >= 4:
                 answer += FUEL_PLAN.pack(round(status.air_charge_mg * 1000),
                                          round(status.cycle_fuel_mg * 1000),
                                          round(status.target_lambda * 10000), status.sensor_fault)
+            if version == 5:
+                answer += IDLE_PLAN.pack(round(status.idle_bypass * 10000),
+                                         status.idle_target_rpm, status.overrun_cut)
         self.version = version
         self.owner, self.seq = (peer, sid), seq
         self.last_request, self.last_reply = raw, packet(kind | ACK, sid, seq, answer, version=version)
@@ -135,10 +145,12 @@ def serve(port: int, drop_reply_seq: int | None = None, *, controller: Controlle
 class Link:
     def __init__(self, port: int, *, timeout: float = 0.1, attempts: int = 5,
                  cam: bool = False, load_fueling: bool = False,
-                 air_source: AirSource | None = None):
+                 air_source: AirSource | None = None, idle_control: bool = False):
         if attempts < 1 or timeout <= 0:
             raise ValueError("timeout and attempts must be positive")
-        self.version = 4 if air_source is not None else 3 if load_fueling else 2 if cam else 1
+        if idle_control and air_source != AirSource.MAP:
+            raise ValueError("idle control requires MAP sensor samples")
+        self.version = 5 if idle_control else 4 if air_source is not None else 3 if load_fueling else 2 if cam else 1
         self.air_source = air_source
         self.cam = cam
         self.timeout, self.attempts = timeout, attempts
@@ -186,17 +198,22 @@ class Link:
 
     def step(self, t_us: int, ckp: bool, cam: bool | None = None, *,
              load: LoadSample | None = None,
-             sensors: RawAirSample | None = None) -> tuple[Outputs, Status]:
+             sensors: RawAirSample | None = None,
+             idle_enabled: bool | None = None) -> tuple[Outputs, Status]:
         if t_us != (self.seq - 1) * STEP_US:
             raise ProtocolError("engine clock does not match next step")
         if (self.cam != (cam is not None) or (self.version == 3) != (load is not None)
-                or (self.version == 4) != (sensors is not None)):
+                or (self.version >= 4) != (sensors is not None)
+                or (self.version == 5) != (idle_enabled is not None)
+                or (idle_enabled is not None and type(idle_enabled) is not bool)):
             raise ProtocolError("sensor sample does not match link configuration")
         if sensors is not None:
             if sensors.source != self.air_source:
                 raise ProtocolError("air sensor source does not match link configuration")
             sample = SENSOR_SAMPLE.pack(t_us, ckp, NO_CAM if cam is None else cam,
                                         sensors.source, sensors.load_adc, sensors.iat_adc, sensors.tps_adc)
+            if self.version == 5:
+                sample += bytes((idle_enabled,))
         elif load is not None:
             if not (load.manifold_kpa is not None and 0 <= load.manifold_kpa <= 655.35
                     and 0 <= load.throttle <= 1):
@@ -209,8 +226,10 @@ class Link:
         expected = PINS.size + (CAM_PHASE.size if self.version >= 2 else 0)
         if self.version >= 3:
             expected += INJECTION_PLAN.size
-        if self.version == 4:
+        if self.version >= 4:
             expected += FUEL_PLAN.size
+        if self.version == 5:
+            expected += IDLE_PLAN.size
         if len(result) != expected:
             raise ProtocolError("invalid pin response size")
         coils, injectors, sync, rpm, angle = PINS.unpack_from(result)
@@ -229,11 +248,18 @@ class Link:
             if scheduled > requested or limited > 1:
                 raise ProtocolError("invalid injection plan")
         air = fuel = target = fault = 0
-        if self.version == 4:
+        if self.version >= 4:
             air, fuel, target, fault = FUEL_PLAN.unpack_from(
                 result, PINS.size + CAM_PHASE.size + INJECTION_PLAN.size)
             if fault > 1:
                 raise ProtocolError("invalid sensor diagnostics")
+        bypass = idle_target = None
+        cut = self.version == 4 and bool(sync) and target == 0 and fuel == 0
+        if self.version == 5:
+            opening, idle_target, cut_bit = IDLE_PLAN.unpack_from(result, expected - IDLE_PLAN.size)
+            if opening > 10000 or not MIN_IDLE_RPM <= idle_target < OVERRUN_EXIT_RPM or cut_bit > 1:
+                raise ProtocolError("invalid idle diagnostics")
+            bypass, cut = opening / 10000, bool(cut_bit)
         self.seq += 1
         return Outputs(coils, injectors), Status(bool(sync), rpm, angle, phase,
                                                load=decode_air_sample(sensors, t_us=t_us) if sensors else load,
@@ -242,5 +268,5 @@ class Link:
                                                injection_limited=bool(limited),
                                                air_charge_mg=air / 1000, cycle_fuel_mg=fuel / 1000,
                                                target_lambda=target / 10000, sensor_fault=bool(fault),
-                                               overrun_cut=self.version == 4 and bool(sync) and
-                                               target == 0 and fuel == 0)
+                                               overrun_cut=cut, idle_bypass=bypass,
+                                               idle_target_rpm=idle_target)

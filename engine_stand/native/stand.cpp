@@ -247,6 +247,13 @@ void engine_stand_set_throttle(EngineStand *stand, double opening) {
     stand->engine.setSpeedControl(opening);
 }
 
+int engine_stand_set_idle_bypass(EngineStand *stand, double opening) {
+    if (stand == nullptr || !std::isfinite(opening) || opening < 0 || opening > 1) return -1;
+    // Test-i4 bypass capacity at full opening, at the carburetor flow rating pressure.
+    stand->engine.getIntake(0)->setIdleFlowK(opening * GasSystem::k_carb(4));
+    return 0;
+}
+
 int engine_stand_set_intake_temperature(EngineStand *stand, double kelvin) {
     if (stand == nullptr || !std::isfinite(kelvin) || kelvin < 150 || kelvin > 500) return -1;
     stand->engine.getIntake(0)->setAirTemperature(kelvin);

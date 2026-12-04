@@ -11,19 +11,21 @@ from .sensors import RawAirSample
 
 class Controller:
     def __init__(self, decoder=None, *, calculate=strategy.calculate,
-                 sensor_decoder=decode_air_sample, enable_overrun_cut=True):
+                 sensor_decoder=decode_air_sample, enable_overrun_cut=True,
+                 idle_target_rpm=strategy.DEFAULT_IDLE_RPM):
         self.reflex = Reflex(decoder)
         self.cam = CamDecoder()
         self.calculate = calculate
         self.sensor_decoder = sensor_decoder
         self.enable_overrun_cut = enable_overrun_cut
         self.overrun_cut = False
+        self.idle = strategy.IdleControl(idle_target_rpm)
         self.command: strategy.Setpoints | None = None
         self.next_update = 0
 
     def step(self, t_us: int, ckp: bool, cam: bool | None = None, *,
              load: strategy.LoadSample | None = None, sensors: RawAirSample | None = None,
-             run_strategy: bool = True
+             run_strategy: bool = True, idle_enabled: bool | None = None
              ) -> tuple[Outputs, strategy.Status]:
         tooth = self.reflex.decoder.observe(t_us, ckp)
         status = self.reflex.decoder.status(t_us)
@@ -44,6 +46,8 @@ class Controller:
                 if self.overrun_cut:
                     self.command = replace(self.command, injector_us=0, cycle_fuel_mg=0.0,
                                            target_lambda=0.0)
+            if idle_enabled is not None:
+                self.idle.update(status, enabled=idle_enabled, cut=self.overrun_cut)
             self.next_update = t_us + strategy.UPDATE_US
         pins = self.reflex.drive(t_us, tooth, self.command, self.cam if cam is not None else None)
         status = replace(status, injector_requested_us=self.reflex.injector_requested_us,
@@ -55,4 +59,7 @@ class Controller:
                              target_lambda=self.command.target_lambda,
                              sensor_fault=self.command.sensor_fault,
                              overrun_cut=self.overrun_cut and status.synced)
+        if idle_enabled is not None:
+            status = replace(status, idle_bypass=self.idle.opening if idle_enabled else 0.0,
+                             idle_target_rpm=self.idle.target_rpm)
         return pins, status

@@ -52,6 +52,10 @@ class NativeEngine:
         lib.engine_stand_read_audio.restype = c.c_int
 
         self.lib = lib
+        self._set_idle_bypass = getattr(lib, "engine_stand_set_idle_bypass", None)
+        if self._set_idle_bypass is not None:
+            self._set_idle_bypass.argtypes = [handle, c.c_double]
+            self._set_idle_bypass.restype = c.c_int
         self.time_us = 0
         self.state = State()
         self._pcm = (c.c_int16 * 8192)()
@@ -114,6 +118,14 @@ class NativeEngine:
         setter.argtypes = [c.c_void_p, c.c_double]
         setter.restype = None
         setter(self._handle, opening)
+
+    def set_idle_bypass(self, opening: float) -> None:
+        if not self._handle:
+            raise RuntimeError("native engine is closed")
+        if self._set_idle_bypass is None:
+            raise RuntimeError("rebuild engine-sim-stand to use the idle bypass")
+        if self._set_idle_bypass(self._handle, opening):
+            raise ValueError("idle bypass opening must be in [0, 1]")
 
     def advance(self, pins: Outputs, starter: bool, load_nm: float,
                 ignition_on: bool = True) -> int:

@@ -52,6 +52,8 @@ a { color: #79e1d7; }
     <div data-air hidden><span>Топливо, мг/цикл цилиндра</span><output id="cycleFuel"></output></div>
     <div data-air hidden><span>Датчики нагрузки</span><output id="sensorState"></output></div>
     <div data-air hidden><span>Отсечка на сбросе газа</span><output id="overrunCut"></output></div>
+    <div data-idle hidden><span>Открытие байпаса РХХ, %</span><output id="idleBypass"></output></div>
+    <div data-idle hidden><span>Цель РХХ, об/мин</span><output id="idleTarget"></output></div>
   </div>
   <canvas id="engine" width="900" height="335" aria-label="Разрез и состояние четырёх цилиндров"></canvas>
   <div class="controls">
@@ -98,6 +100,8 @@ const {profile, frames, signals: signalEvents = [], ckp: ckpEdges = []} =
 const hasCam = signalEvents.some(event => event[8] != null);
 const hasAir = frames.some(frame => frame.air_source != null);
 document.querySelectorAll('[data-air]').forEach(element => { element.hidden = !hasAir; });
+const hasIdle = frames.some(frame => frame.idle_bypass != null);
+document.querySelectorAll('[data-idle]').forEach(element => { element.hidden = !hasIdle; });
 const firstPhaseSync = signalEvents.find(event => event[9] === true);
 const audio = byId('audio');
 const engine = byId('engine');
@@ -163,6 +167,10 @@ function drawFrame(f, us) {
         byId('cycleFuel').value = f.cycle_fuel_mg?.toFixed(2) ?? '—';
         byId('sensorState').value = f.air_source == null ? '—' : f.sensor_fault ? 'Ошибка' : 'ДАД · исправны';
         byId('overrunCut').value = f.overrun_cut == null ? '—' : f.overrun_cut ? 'Активна' : 'Нет';
+    }
+    if (hasIdle) {
+        byId('idleBypass').value = f.idle_bypass == null ? '—' : (100 * f.idle_bypass).toFixed(1);
+        byId('idleTarget').value = f.idle_target_rpm ?? '—';
     }
     ctx.clearRect(0, 0, engine.width, engine.height);
     ctx.font = '15px system-ui';
@@ -238,6 +246,10 @@ function drawSignals(us) {
         ] : []),
         {label: 'Стартер', color: '#f08c74', eventIndex: 1, type: 'event'},
         {label: 'Дроссель', color: '#64cfca', eventIndex: 2, type: 'eventAnalog'},
+        ...(hasIdle ? [
+            {label: 'Байпас РХХ · 0–100%', color: '#9fd171', value: frame => frame.idle_bypass ?? 0, type: 'analog'},
+            {label: 'Отсечка ПХХ', color: '#f08c74', value: frame => Number(frame.overrun_cut ?? false), type: 'analog'},
+        ] : []),
         ...(hasAir ? [
             {label: 'ДАД · 0–110 кПа', color: '#72b7ff', value: frame => (frame.map_sensor ?? 0) / 110, type: 'analog'},
             {label: 'Воздух · 0–600 мг/цикл', color: '#79e1d7', value: frame => (frame.air_mg ?? 0) / 600, type: 'analog'},

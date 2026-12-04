@@ -20,10 +20,13 @@ from .sensors import AirSource
 
 
 @contextmanager
-def start_ecu(drop_reply: int | None, rtl_decoder: Path | None = None, *, rev_demo: bool = False):
+def start_ecu(drop_reply: int | None, rtl_decoder: Path | None = None, *, rev_demo: bool = False,
+              idle_target_rpm: int | None = None):
     cmd = [sys.executable, "-m", "engine_stand", "ecu", "--port", "0"]
     if rev_demo:
         cmd.append("--rev-demo")
+    if idle_target_rpm is not None:
+        cmd += ["--idle-rpm", str(idle_target_rpm)]
     if rtl_decoder is not None:
         cmd += ["--rtl-decoder", str(rtl_decoder)]
     if drop_reply is not None:
@@ -104,10 +107,12 @@ def main(argv=None) -> int:
         sub.add_argument("--rev-demo", action="store_true",
                          help="use the long native demo with idle, 2500 and 4000 rpm stages")
     for sub in (ecu, start):
+        sub.add_argument("--idle-rpm", type=int, help="idle bypass target (default with idle control: 900 rpm)")
         sub.add_argument("--rtl-decoder", type=Path, metavar="LIB",
                          help="decode the test 60-2 wheel with the Verilator shared library")
         sub.add_argument("--drop-reply", type=int, metavar="SEQ", help="lose one reply to test retries")
     for sub in (start, engine):
+        sub.add_argument("--idle-control", action="store_true", help="use MAP and ECU-controlled idle bypass")
         sub.add_argument("--cam", action="store_true", help="enable the synthetic cam sensor and sequential injection")
         sub.add_argument("--load-fueling", action="store_true", help="alias for --air-source map")
         sub.add_argument("--air-source", choices=("map", "maf"),
@@ -135,11 +140,15 @@ def main(argv=None) -> int:
             parser.error("invalid UDP port")
     if getattr(args, "drop_reply", None) is not None and args.drop_reply < 0:
         parser.error("sequence must be nonnegative")
+    idle_target = getattr(args, "idle_rpm", None)
+    if idle_target is not None and not strategy.MIN_IDLE_RPM <= idle_target < strategy.OVERRUN_EXIT_RPM:
+        parser.error("--idle-rpm must be between 600 and 1299")
     if args.mode == "ecu":
         calculate = revs.calculate_setpoints if args.rev_demo else strategy.calculate
         decoder_context = RtlDecoder(args.rtl_decoder) if args.rtl_decoder else nullcontext()
         with decoder_context as decoder:
-            wire.serve(args.port, args.drop_reply, controller=Controller(decoder, calculate=calculate))
+            wire.serve(args.port, args.drop_reply, controller=Controller(
+                decoder, calculate=calculate, idle_target_rpm=idle_target or strategy.DEFAULT_IDLE_RPM))
         return 0
 
     if not math.isfinite(args.speed) or args.speed < 0:
@@ -150,31 +159,43 @@ def main(argv=None) -> int:
         parser.error("--rev-demo requires --native")
     if args.quick_throttle and not args.rev_demo:
         parser.error("fast throttle requires --rev-demo")
-    air_source = AirSource.MAP if args.load_fueling or args.air_source == "map" else None
+    if args.idle_control and args.rev_demo:
+        parser.error("--idle-control requires the driver-operated throttle")
+    if idle_target is not None and not args.idle_control:
+        parser.error("--idle-rpm requires --idle-control")
+    air_source = AirSource.MAP if args.idle_control or args.load_fueling or args.air_source == "map" else None
     if args.air_source == "maf":
         parser.error("MAF requires a physical sensor driver and transient intake observer; use map")
     if air_source is not None and args.native is None:
         parser.error("--air-source requires --native")
     if not math.isfinite(args.intake_c) or not 150 <= args.intake_c + 273.15 <= 500:
         parser.error("intake temperature must be between 150 and 500 K")
-    duration = args.duration_ms if args.duration_ms is not None else (revs.DURATION_MS if args.rev_demo else 5000)
-    cut = args.fuel_cut_ms if args.fuel_cut_ms is not None else (revs.FUEL_CUT_MS if args.rev_demo else 3000)
+    if args.rev_demo:
+        default_duration, default_cut = revs.DURATION_MS, revs.FUEL_CUT_MS
+    elif args.idle_control:
+        default_duration, default_cut = 10_000, None
+    else:
+        default_duration, default_cut = 5000, 3000
+    duration = args.duration_ms if args.duration_ms is not None else default_duration
+    cut = args.fuel_cut_ms if args.fuel_cut_ms is not None else (default_cut or duration)
     load = args.load_step_nm if args.load_step_nm is not None else (0.0 if args.rev_demo else 4.0)
     scenario = Scenario(duration, args.starter_ms, cut, args.phase_deg, load, args.rev_demo,
                         args.starter_delay_ms, args.ignition_off_ms, args.cam,
-                        args.load_fueling, args.quick_throttle, air_source)
-    service = (start_ecu(args.drop_reply, args.rtl_decoder, rev_demo=args.rev_demo)
+                        args.load_fueling, args.quick_throttle, air_source, args.idle_control)
+    service = (start_ecu(args.drop_reply, args.rtl_decoder, rev_demo=args.rev_demo, idle_target_rpm=idle_target)
                if args.mode == "demo" else nullcontext(args.port))
     with ExitStack() as stack:
         model = stack.enter_context(NativeEngine(args.native, scenario.initial_angle)) if args.native else None
         if model is not None:
             model.set_intake_temperature(args.intake_c)
         port = stack.enter_context(service)
-        link = stack.enter_context(wire.Link(port, cam=args.cam, air_source=air_source))
+        link = stack.enter_context(wire.Link(port, cam=args.cam, air_source=air_source,
+                                             idle_control=args.idle_control))
         trace = stack.enter_context(args.trace.open("w", encoding="utf-8", newline="")) if args.trace else None
         recording = stack.enter_context(Recording(args.record, model)) if args.record and model else None
         run = Experiment(scenario, link.step, trace, engine=model,
                          set_throttle=model.set_throttle if model and (args.rev_demo or air_source) else None,
+                         set_idle_bypass=model.set_idle_bypass if args.idle_control else None,
                          observe=recording.observe if recording else None)
         wall = time.monotonic()
         if args.interactive:

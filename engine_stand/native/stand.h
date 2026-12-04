@@ -33,6 +33,7 @@ STAND_EXPORT EngineStand *engine_stand_create(double initial_phase_degrees);
 STAND_EXPORT void engine_stand_destroy(EngineStand *stand);
 STAND_EXPORT void engine_stand_read_state(EngineStand *stand, EngineStandState *state);
 STAND_EXPORT void engine_stand_set_throttle(EngineStand *stand, double opening);
+STAND_EXPORT int engine_stand_set_idle_bypass(EngineStand *stand, double opening);
 STAND_EXPORT int engine_stand_set_intake_temperature(EngineStand *stand, double kelvin);
 // Lambda at spark request (negative if unavailable) and crank inertia times acceleration.
 STAND_EXPORT double engine_stand_read_combustion(EngineStand *stand, double lambda[4]);

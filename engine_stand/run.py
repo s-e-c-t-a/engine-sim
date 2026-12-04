@@ -82,10 +82,13 @@ class Scenario:
     load_fueling: bool = False
     quick_throttle: bool = False
     air_source: AirSource | None = None
+    idle_control: bool = False
 
     def __post_init__(self):
         if self.load_fueling and self.air_source is None:
             object.__setattr__(self, "air_source", AirSource.MAP)
+        if self.idle_control and (self.air_source != AirSource.MAP or self.rev_demo):
+            raise ValueError("idle control requires MAP and a driver-operated throttle")
         if (self.duration_ms <= 0 or self.starter_ms < 0 or self.fuel_cut_ms < 0 or
                 self.starter_delay_ms < 0 or
                 (self.ignition_off_ms is not None and
@@ -101,9 +104,12 @@ class Experiment:
     def __init__(self, scenario: Scenario, exchange: Exchange, trace: TextIO | None = None,
                  *, engine: EngineModel | None = None,
                  set_throttle: Callable[[float], None] | None = None,
+                 set_idle_bypass: Callable[[float], None] | None = None,
                  observe: Callable[[StepSignals], None] | None = None):
         if scenario.rev_demo and set_throttle is None:
             raise ValueError("rev demo requires a plant with throttle control")
+        if scenario.idle_control and (set_throttle is None or set_idle_bypass is None):
+            raise ValueError("idle control requires throttle and idle bypass actuators")
         self.engine = engine if engine is not None else Engine(scenario.initial_angle)
         if scenario.air_source not in (None, AirSource.MAP):
             raise ValueError("MAF needs a physical sensor driver and transient intake observer")
@@ -112,7 +118,9 @@ class Experiment:
         self.air_sensor = MapSensorModel() if scenario.air_source == AirSource.MAP else None
         self.scenario, self.exchange, self.observe = scenario, exchange, observe
         self.set_throttle = set_throttle
+        self.set_idle_bypass = set_idle_bypass
         self.throttle: float | None = None
+        self.idle_bypass: float | None = None
         self.writer = csv.writer(trace, lineterminator="\n") if trace is not None else None
         if self.writer is not None:
             columns = ("t_us", "phase_deg", "rpm", "ckp", "sync", "ecu_deg", "ecu_rpm",
@@ -129,6 +137,8 @@ class Experiment:
                             "iat_adc", "iat_c", "tps_adc", "tps_sensor", "air_charge_mg",
                             "cycle_fuel_mg", "target_lambda", "sensor_fault", "manifold_kelvin",
                             "overrun_cut")
+            if scenario.idle_control:
+                columns += ("idle_bypass", "idle_target_rpm")
             self.writer.writerow(columns)
         self.first_sync_us: int | None = None
         self.first_phase_sync_us: int | None = None
@@ -154,19 +164,31 @@ class Experiment:
             raise ValueError("experiment complete")
         e, s = self.engine, self.scenario
         t, angle, rpm, ckp = e.time_us, e.angle % 720, e.rpm, e.ckp
+        if inputs is None:
+            inputs = DriverInputs(
+                ignition_on=s.ignition_off_ms is None or t < s.ignition_off_ms * 1000,
+                starter=s.starter_delay_ms * 1000 <= t < (s.starter_delay_ms + s.starter_ms) * 1000,
+                fuel=t < s.fuel_cut_ms * 1000,
+                load_nm=3.0 + (s.load_step_nm if 2_100_000 <= t < 2_700_000 else 0.0),
+                throttle=0.0 if s.idle_control else 0.018,
+            )
+        ignition_on = inputs.ignition_on
+        starter = inputs.starter and ignition_on
+        fuel = inputs.fuel and ignition_on
         # No integration before a matching response. No phase/RPM on the wire.
         cam = e.cam if s.cam else None
         opening = self.throttle
         if s.rev_demo and t % revs.THROTTLE_UPDATE_US == 0:
             opening = revs.throttle_at(t, s.quick_throttle)
         if self.air_sensor is not None and not s.rev_demo:
-            opening = inputs.throttle if inputs is not None else 0.018
+            opening = inputs.throttle
         manifold_kpa = e.state.manifold_kpa if s.rev_demo or self.air_sensor is not None else None
         manifold_kelvin = e.state.manifold_kelvin if self.air_sensor is not None else None
         raw_air = None
         if self.air_sensor is not None:
             raw_air = self.air_sensor.sample(t, manifold_kpa, manifold_kelvin, opening)
-            cmd, self.status = self.exchange(t, ckp, cam, sensors=raw_air)
+            idle_input = {"idle_enabled": fuel} if s.idle_control else {}
+            cmd, self.status = self.exchange(t, ckp, cam, sensors=raw_air, **idle_input)
         else:
             cmd, self.status = self.exchange(t, ckp, cam) if s.cam else self.exchange(t, ckp)
         if self.status.phase_d10 is not None and self.first_phase_sync_us is None:
@@ -175,16 +197,10 @@ class Experiment:
             assert self.set_throttle is not None
             self.set_throttle(opening)
             self.throttle = opening
-        if inputs is None:
-            inputs = DriverInputs(
-                ignition_on=s.ignition_off_ms is None or t < s.ignition_off_ms * 1000,
-                starter=s.starter_delay_ms * 1000 <= t < (s.starter_delay_ms + s.starter_ms) * 1000,
-                fuel=t < s.fuel_cut_ms * 1000,
-                load_nm=3.0 + (s.load_step_nm if 2_100_000 <= t < 2_700_000 else 0.0),
-            )
-        ignition_on = inputs.ignition_on
-        starter = inputs.starter and ignition_on
-        fuel = inputs.fuel and ignition_on
+        if s.idle_control and self.status.idle_bypass != self.idle_bypass:
+            assert self.set_idle_bypass is not None and self.status.idle_bypass is not None
+            self.set_idle_bypass(self.status.idle_bypass)
+            self.idle_bypass = self.status.idle_bypass
         if ignition_on and not self._ignition_was_on:
             self.prime_started_us = self.prime_pressure_reached_us = None
             self.prime_complete = False
@@ -258,6 +274,8 @@ class Experiment:
                         raw_air.tps_adc, measured.throttle, self.status.air_charge_mg,
                         self.status.cycle_fuel_mg, self.status.target_lambda,
                         int(self.status.sensor_fault), manifold_kelvin, int(self.status.overrun_cut))
+            if s.idle_control:
+                row += (self.status.idle_bypass, self.status.idle_target_rpm)
             self.writer.writerow(row)
         if self.observe is not None:
             if not ignition_on:
